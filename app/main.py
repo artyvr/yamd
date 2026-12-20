@@ -27,6 +27,9 @@ async def lifespan(app: FastAPI):
             is_admin=True,
         )
         logger.warning("Создан пользователь по умолчанию: %s / %s", settings.admin_username, settings.admin_password)
+    recovered = db.recover_orphaned_jobs()
+    if recovered:
+        logger.warning("Помечено прерванных задач после перезапуска: %d", recovered)
     manager.start()
     yield
 

@@ -221,6 +221,30 @@ def delete_jobs(
         return int(cur.rowcount)
 
 
+def recover_orphaned_jobs() -> int:
+    rows = get_conn().execute(
+        "SELECT id, logs_json FROM jobs WHERE status IN ('queued', 'running')"
+    ).fetchall()
+    if not rows:
+        return 0
+    now = time.time()
+    line = f"[{time.strftime('%H:%M:%S')}] Задача прервана перезапуском сервиса"
+    with transaction() as conn:
+        for row in rows:
+            try:
+                logs = json.loads(row["logs_json"])
+                if not isinstance(logs, list):
+                    logs = []
+            except (ValueError, TypeError):
+                logs = []
+            logs.append(line)
+            conn.execute(
+                "UPDATE jobs SET status = 'failed', error = ?, logs_json = ?, finished_at = ? WHERE id = ?",
+                ("Сервис был перезапущен", json.dumps(logs, ensure_ascii=False), now, row["id"]),
+            )
+    return len(rows)
+
+
 def prune_jobs(user_id: int, keep: int) -> int:
     rows = get_conn().execute(
         "SELECT id FROM jobs WHERE user_id = ? AND status IN ('completed', 'failed', 'cancelled') "

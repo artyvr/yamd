@@ -20,10 +20,11 @@ logger = logging.getLogger("ymd-worker")
 
 
 class Job:
-    def __init__(self, job_id: str, user_id: int, req: DownloadRequest) -> None:
+    def __init__(self, job_id: str, user_id: int, req: DownloadRequest, token: str) -> None:
         self.id = job_id
         self.user_id = user_id
         self.req = req
+        self.token = token
         self.status = "queued"
         self.total: int | None = None
         self.done = 0
@@ -100,7 +101,7 @@ class JobManager:
 
     def submit(self, user_id: int, req: DownloadRequest, token: str) -> Job:
         job_id = uuid.uuid4().hex[:12]
-        job = Job(job_id, user_id, req)
+        job = Job(job_id, user_id, req, token)
         urls = yandex.extract_urls(req)
         title = f"Пакетная загрузка ({len(urls)} ссылок)" if len(urls) > 1 else (urls[0] if urls else "")
         db.insert_job(
@@ -217,7 +218,7 @@ class JobManager:
             cover_res = -1 if job.req.cover_resolution == "original" else int(job.req.cover_resolution)
             quality = core.CoreTrackQuality(job.req.quality)
             client = core.init_client(
-                token=job.req.token,
+                token=job.token,
                 timeout=job.req.timeout,
                 max_try_count=job.req.tries,
                 retry_delay=job.req.retry_delay,

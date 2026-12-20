@@ -71,6 +71,16 @@ def test_clear_jobs(app_client: TestClient) -> None:
     assert app_client.get("/api/jobs").json()["items"] == []
 
 
+def test_job_keeps_token_out_of_request_payload() -> None:
+    from app.schemas import DownloadRequest
+    from app.services.downloader import Job
+
+    req = DownloadRequest(url="https://music.yandex.ru/album/1/track/2")
+    job = Job("test-id", 1, req, "secret-token")
+    assert job.token == "secret-token"
+    assert "token" not in req.model_dump()
+
+
 def test_logout_and_registration(app_client: TestClient) -> None:
     assert app_client.post("/api/auth/logout").status_code == 200
     assert app_client.get("/api/auth/me").status_code == 401
