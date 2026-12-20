@@ -158,11 +158,42 @@ def test_legacy_uslt_tag_is_normalized(tmp_path) -> None:
     assert not any(key.startswith("TXXX:USLT") for key in tags.keys())
 
 
+def test_lyrics_fallback_is_written_when_ffmpeg_drops_tag(tmp_path) -> None:
+    import shutil
+    import subprocess
+
+    from mutagen.mp3 import MP3
+
+    from app.services.converter import normalize_lyrics
+
+    if shutil.which("ffmpeg") is None:
+        import pytest
+
+        pytest.skip("ffmpeg is not installed")
+
+    lyrics = "Текст из исходного файла"
+    target = tmp_path / "no-lyrics.mp3"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-c:a", "libmp3lame", str(target),
+        ],
+        check=True,
+    )
+
+    normalize_lyrics(target, lyrics)
+
+    mp3_tags = MP3(target).tags
+    assert any(frame.text == lyrics for key, frame in mp3_tags.items() if key.startswith("USLT"))
+
+
 def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
     import shutil
     import subprocess
 
     from mutagen.flac import FLAC
+    from mutagen.id3 import ID3, USLT
     from mutagen.mp3 import MP3
     from mutagen.mp4 import MP4
 
@@ -174,7 +205,11 @@ def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
         pytest.skip("ffmpeg is not installed")
 
     lyrics = "Первая строка\nВторая строка"
-    cases = [("aac", "source.m4a"), ("flac", "source.flac")]
+    cases = [
+        ("aac", "source.m4a"),
+        ("flac", "source.flac"),
+        ("libmp3lame", "source.mp3"),
+    ]
 
     for codec, filename in cases:
         source = tmp_path / f"{codec}-{filename}"
@@ -189,10 +224,15 @@ def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
         if codec == "aac":
             tags = MP4(source)
             tags["\xa9lyr"] = [lyrics]
-        else:
+            tags.save()
+        elif codec == "flac":
             tags = FLAC(source)
             tags["lyrics"] = lyrics
-        tags.save()
+            tags.save()
+        else:
+            tags = ID3(source)
+            tags.add(USLT(encoding=3, lang="und", desc="", text=lyrics))
+            tags.save(source, v2_version=3)
 
         target = tmp_path / f"{codec}-result.mp3"
         convert_to_mp3(source, target, 320)
