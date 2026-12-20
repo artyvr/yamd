@@ -81,6 +81,62 @@ def test_job_keeps_token_out_of_request_payload() -> None:
     assert "token" not in req.model_dump()
 
 
+def test_mp3_conversion_preserves_embedded_cover(tmp_path) -> None:
+    import shutil
+    import subprocess
+
+    from mutagen.mp3 import MP3
+
+    from app.services.converter import convert_to_mp3
+
+    if shutil.which("ffmpeg") is None:
+        import pytest
+
+        pytest.skip("ffmpeg is not installed")
+
+    cover = tmp_path / "cover.jpg"
+    source = tmp_path / "source.m4a"
+    target = tmp_path / "result.mp3"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=c=red:s=100x100",
+            "-frames:v", "1", str(cover),
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-i", str(cover),
+            "-map", "0:a", "-map", "1:v",
+            "-c:a", "aac", "-c:v", "copy", "-disposition:v:0", "attached_pic",
+            str(source),
+        ],
+        check=True,
+    )
+
+    convert_to_mp3(source, target, 320)
+    tags = MP3(target).tags
+    assert tags is not None
+    assert any(key.startswith("APIC") for key in tags.keys())
+
+
+def test_flat_mode_keeps_unique_cover(app_client: TestClient, tmp_path) -> None:
+    from app.schemas import DownloadRequest
+    from app.services.downloader import JobManager
+
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(b"cover-data")
+    base = tmp_path / "123 - artist - title"
+    req = DownloadRequest(flat_folder=True)
+
+    JobManager._preserve_cover(cover, base, req)
+
+    assert (tmp_path / "123 - artist - title - cover.jpg").read_bytes() == b"cover-data"
+
+
 def test_logout_and_registration(app_client: TestClient) -> None:
     assert app_client.post("/api/auth/logout").status_code == 200
     assert app_client.get("/api/auth/me").status_code == 401

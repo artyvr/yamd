@@ -184,6 +184,18 @@ class JobManager:
         return base / core.prepare_base_path(Path(req.path_pattern), track, req.unsafe_path)
 
     @staticmethod
+    def _preserve_cover(source: Path, base_path: Path, req: DownloadRequest) -> None:
+        if req.embed_cover or not req.flat_folder:
+            return
+        for suffix in (".jpg", ".png"):
+            cover = source.parent / f"cover{suffix}"
+            if cover.is_file():
+                named = base_path.parent / f"{base_path.name} - cover{suffix}"
+                named.unlink(missing_ok=True)
+                cover.replace(named)
+                return
+
+    @staticmethod
     def _finalize(job: Job, tmp_path: Path, final_path: Path, track: Track, req: DownloadRequest) -> Path:
         if not req.convert_mp3:
             tmp_path.rename(final_path)
@@ -279,6 +291,7 @@ class JobManager:
                             covers_cache=covers,
                             compatibility_level=job.req.compatibility_level,
                         )
+                        self._preserve_cover(tmp_path, base_path, job.req)
                         if job.req.convert_mp3:
                             mp3 = self._finalize(job, tmp_path, base_path.with_suffix(".mp3"), track, job.req)
                             job.log(f"{prefix}Сконвертировано: {mp3.name}")

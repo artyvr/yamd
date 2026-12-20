@@ -22,10 +22,14 @@ def convert_to_mp3(source: Path, target: Path, bitrate: int = 320) -> None:
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
         "-i", str(source),
-        "-vn",
+        "-map", "0:a:0",
+        "-map", "0:v:0?",
         "-map_metadata", "0",
         "-c:a", "libmp3lame",
         "-b:a", f"{bitrate}k",
+        "-c:v", "copy",
+        "-disposition:v:0", "attached_pic",
+        "-id3v2_version", "3",
         str(target),
     ]
     result = subprocess.run(cmd, check=False, capture_output=True, text=True)
