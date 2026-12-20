@@ -123,6 +123,78 @@ def test_mp3_conversion_preserves_embedded_cover(tmp_path) -> None:
     assert any(key.startswith("APIC") for key in tags.keys())
 
 
+def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
+    import shutil
+    import subprocess
+
+    from mutagen.flac import FLAC
+    from mutagen.mp3 import MP3
+    from mutagen.mp4 import MP4
+
+    from app.services.converter import convert_to_mp3
+
+    if shutil.which("ffmpeg") is None:
+        import pytest
+
+        pytest.skip("ffmpeg is not installed")
+
+    lyrics = "Первая строка\nВторая строка"
+    cases = [("aac", "source.m4a"), ("flac", "source.flac")]
+
+    for codec, filename in cases:
+        source = tmp_path / f"{codec}-{filename}"
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                "-c:a", codec, str(source),
+            ],
+            check=True,
+        )
+        if codec == "aac":
+            tags = MP4(source)
+            tags["\xa9lyr"] = [lyrics]
+        else:
+            tags = FLAC(source)
+            tags["lyrics"] = lyrics
+        tags.save()
+
+        target = tmp_path / f"{codec}-result.mp3"
+        convert_to_mp3(source, target, 320)
+        mp3_tags = MP3(target).tags
+        values = [frame.text for key, frame in mp3_tags.items() if key.startswith("USLT")]
+        assert lyrics in values
+
+
+def test_unconverted_flac_keeps_lyrics(app_client: TestClient, tmp_path) -> None:
+    import subprocess
+
+    from mutagen.flac import FLAC
+
+    from app.schemas import DownloadRequest
+    from app.services.downloader import JobManager
+
+    source = tmp_path / "track.flac"
+    target = tmp_path / "final.flac"
+    lyrics = "Текст без конвертации"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-c:a", "flac", str(source),
+        ],
+        check=True,
+    )
+    tags = FLAC(source)
+    tags["lyrics"] = lyrics
+    tags.save()
+
+    result = JobManager._finalize(None, source, target, None, DownloadRequest(convert_mp3=False))
+
+    assert result == target
+    assert FLAC(target)["lyrics"] == [lyrics]
+
+
 def test_flat_mode_keeps_unique_cover(app_client: TestClient, tmp_path) -> None:
     from app.schemas import DownloadRequest
     from app.services.downloader import JobManager
