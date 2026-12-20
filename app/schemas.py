@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=256)
+
+
+class RegisterRequest(LoginRequest):
+    pass
+
+
+class TokenRequest(BaseModel):
+    token: str = Field(..., min_length=1)
+
+
+class DownloadRequest(BaseModel):
+    url: str = ""
+    urls: list[str] = Field(default_factory=list)
+    urls_text: str = ""
+    quality: int = Field(0, ge=0, le=2)
+    lyrics_format: str = Field("none")
+    embed_cover: bool = False
+    cover_resolution: str = "400"
+    skip_existing: bool = True
+    only_music: bool = False
+    stick_to_artist: bool = False
+    compatibility_level: int = Field(1, ge=0, le=1)
+    delay: int = Field(0, ge=0, le=30)
+    timeout: int = Field(20, ge=1, le=120)
+    tries: int = Field(20, ge=0, le=100)
+    retry_delay: int = Field(5, ge=0, le=120)
+    path_pattern: str = "#album-artist/#album/#number - #title"
+    unsafe_path: bool = False
+    subdir: str = ""
+    flat_folder: bool = False
+    convert_mp3: bool = False
+    mp3_bitrate: int = Field(320, ge=64, le=320)
+
+    @field_validator("lyrics_format")
+    @classmethod
+    def validate_lyrics(cls, value: str) -> str:
+        if value not in {"none", "text", "lrc"}:
+            raise ValueError("lyrics_format должен быть none, text или lrc")
+        return value
+
+    @field_validator("cover_resolution")
+    @classmethod
+    def validate_cover(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value == "original":
+            return value
+        try:
+            number = int(value)
+        except ValueError as exc:
+            raise ValueError("cover_resolution должен быть числом или original") from exc
+        if number < 100 or number > 5000:
+            raise ValueError("Разрешение обложки должно быть от 100 до 5000")
+        return str(number)
+
+
+class SettingsPayload(BaseModel):
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
+class ClearJobsRequest(BaseModel):
+    ids: list[str] = Field(default_factory=list)
+    status: str | None = None
+    all: bool = False

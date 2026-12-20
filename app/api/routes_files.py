@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
+
+from .. import db
+from .deps import current_user
+
+router = APIRouter(prefix="/api", tags=["files"])
+
+
+@router.get("/files")
+def list_files(path: str = Query(""), user: Any = Depends(current_user)) -> dict[str, Any]:
+    try:
+        base = db.resolve_user_path(int(user["id"]), user["username"], path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not base.exists():
+        return {"path": path, "items": []}
+    if not base.is_dir():
+        raise HTTPException(status_code=400, detail="Путь указывает на файл")
+
+    root = db.get_user_dir(int(user["id"]), user["username"])
+    items = []
+    for item in sorted(base.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        try:
+            stat = item.stat()
+        except OSError:
+            continue
+        items.append(
+            {
+                "name": item.name,
+                "path": str(item.relative_to(root)),
+                "is_dir": item.is_dir(),
+                "size": stat.st_size if item.is_file() else None,
+                "mtime": int(stat.st_mtime),
+            }
+        )
+    return {"path": path, "items": items}
+
+
+@router.get("/files/download")
+def download_file(path: str = Query(...), user: Any = Depends(current_user)) -> FileResponse:
+    try:
+        target = db.resolve_user_path(int(user["id"]), user["username"], path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Файл не найден")
+    return FileResponse(target, filename=target.name)

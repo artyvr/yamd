@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>YMD Web</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">Y</div>
+        <div>
+          <h1>YMD Web</h1>
+          <p>Загрузчик музыки Яндекс.Музыки</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="icon-btn" id="theme-toggle" title="Переключить тему">◐</button>
+        <span class="user-chip" id="user-chip" hidden></span>
+        <button type="button" class="btn btn-ghost btn-xs" id="logout-btn" hidden>Выйти</button>
+      </div>
+    </header>
+
+    <div class="notice" id="notice" role="status" hidden></div>
+
+    <section class="auth-card" id="auth-card">
+      <div class="auth-head">
+        <h2 id="auth-title">Вход</h2>
+        <p id="auth-subtitle">Войдите или создайте аккаунт</p>
+      </div>
+      <form id="auth-form" class="stack">
+        <label class="field"><span>Логин</span><input id="auth-username" autocomplete="username" required /></label>
+        <label class="field"><span>Пароль</span><input id="auth-password" type="password" autocomplete="current-password" required /></label>
+        <div class="row">
+          <button class="btn btn-primary" type="submit" id="auth-submit">Войти</button>
+          <button class="btn btn-ghost" type="button" id="auth-switch">Регистрация</button>
+        </div>
+      </form>
+    </section>
+
+    <main id="main-app" hidden>
+      <section class="panel compact">
+        <div class="panel-title-row">
+          <div><h2>Новая загрузка</h2><p>Ссылка в одну строку или пакет ссылок из файла/поля.</p></div>
+          <span class="badge" id="token-state">Токен не сохранён</span>
+        </div>
+
+        <div class="token-box">
+          <label class="field"><span>Токен Яндекс.Музыки</span><input id="token-input" type="password" placeholder="y0_Ag..." autocomplete="off" /></label>
+          <button class="btn btn-ghost btn-xs" id="token-save" type="button">Сохранить</button>
+          <button class="btn btn-ghost btn-xs" id="token-show" type="button">Показать</button>
+          <button class="btn btn-ghost btn-xs danger" id="token-delete" type="button">Удалить</button>
+          <a class="link" href="https://yandex-music.readthedocs.io/en/main/token.html" target="_blank" rel="noreferrer">Как получить</a>
+        </div>
+
+        <form id="download-form" class="stack">
+          <div class="form-grid">
+            <label class="field"><span>Одиночная ссылка</span><input id="url" type="url" placeholder="https://music.yandex.ru/album/.../track/..." /></label>
+            <label class="field"><span>Папка внутри вашего хранилища</span><input id="subdir" placeholder="например: albums" /></label>
+            <label class="field"><span>Качество</span><select id="quality"><option value="0">AAC 64</option><option value="1">AAC 192</option><option value="2">FLAC</option></select></label>
+            <label class="field"><span>Тексты</span><select id="lyrics_format"><option value="none">Нет</option><option value="text">Текст в теги</option><option value="lrc">LRC</option></select></label>
+            <label class="field"><span>Обложка</span><select id="cover_resolution"><option value="400">400 px</option><option value="600">600 px</option><option value="1000">1000 px</option><option value="original">Оригинал</option></select></label>
+            <label class="field"><span>Битрейт MP3</span><select id="mp3_bitrate"><option value="320">320 kbps</option><option value="256">256 kbps</option><option value="192">192 kbps</option></select></label>
+          </div>
+
+          <div class="batch-box">
+            <div class="mini-head"><span>Пакет ссылок (по одной в строке)</span><label class="btn btn-ghost btn-xs"><input type="file" id="urls-file" accept=".txt,.csv,text/plain,text/csv" hidden />Загрузить файл</label></div>
+            <textarea id="urls_text" rows="3" placeholder="https://music.yandex.ru/album/1/track/2&#10;https://music.yandex.ru/album/3/track/4"></textarea>
+          </div>
+
+          <details class="more">
+            <summary>Ещё настройки</summary>
+            <div class="form-grid">
+              <label class="field"><span>Шаблон пути</span><input id="path_pattern" value="#album-artist/#album/#number - #title" /></label>
+              <label class="field"><span>Задержка, сек</span><input id="delay" type="number" min="0" max="30" value="0" /></label>
+              <label class="field"><span>Таймаут, сек</span><input id="timeout" type="number" min="1" max="120" value="20" /></label>
+              <label class="field"><span>Повторы</span><input id="tries" type="number" min="0" max="100" value="20" /></label>
+              <label class="field"><span>Пауза повтора, сек</span><input id="retry_delay" type="number" min="0" max="120" value="5" /></label>
+              <label class="field"><span>Совместимость тегов</span><select id="compatibility_level"><option value="1">1</option><option value="0">0</option></select></label>
+            </div>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="skip_existing" checked />Пропускать существующие</label>
+              <label class="check"><input type="checkbox" id="embed_cover" />Встраивать обложку</label>
+              <label class="check"><input type="checkbox" id="only_music" />Только музыка</label>
+              <label class="check"><input type="checkbox" id="stick_to_artist" />Только альбомы артиста</label>
+              <label class="check"><input type="checkbox" id="unsafe_path" />Unsafe path</label>
+              <label class="check"><input type="checkbox" id="flat_folder" />Все треки в одну папку</label>
+              <label class="check"><input type="checkbox" id="convert_mp3" checked />Конвертировать в MP3</label>
+            </div>
+          </details>
+
+          <div class="row end">
+            <button class="btn btn-primary" id="submit-btn" type="submit">Начать загрузку</button>
+          </div>
+        </form>
+      </section>
+
+      <div class="two-col">
+        <section class="panel compact">
+          <div class="panel-title-row">
+            <div><h2>Задачи</h2><p>Прогресс и логи</p></div>
+            <div class="row tight"><button class="btn btn-ghost btn-xs" id="jobs-refresh" type="button">⟳</button><button class="btn btn-ghost btn-xs" id="jobs-clear" type="button">Очистить</button></div>
+          </div>
+          <div class="job-list" id="job-list"><div class="empty">Задач нет</div></div>
+          <div class="job-detail" id="job-detail">
+            <div class="mini-head"><strong id="detail-title">—</strong><span class="badge" id="detail-status">—</span></div>
+            <div class="progress"><div id="detail-progress"></div></div>
+            <div class="detail-meta" id="detail-meta"></div>
+            <pre class="logs" id="detail-logs">Логи появятся здесь.</pre>
+            <button class="btn btn-ghost btn-xs" id="job-cancel" type="button" disabled>Отменить выбранную</button>
+          </div>
+        </section>
+
+        <section class="panel compact">
+          <div class="panel-title-row">
+            <div><h2>Файлы</h2><p>Ваше хранилище загрузок</p></div>
+            <div class="row tight"><button class="btn btn-ghost btn-xs" id="files-up" type="button">↑</button><button class="btn btn-ghost btn-xs" id="files-refresh" type="button">⟳</button></div>
+          </div>
+          <div class="crumbs" id="crumbs"></div>
+          <div class="file-list" id="file-list"><div class="empty">Пусто</div></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">YMD Web · основано на <a href="https://github.com/llistochek/yandex-music-downloader" target="_blank" rel="noreferrer">yandex-music-downloader</a></footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
