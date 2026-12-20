@@ -123,6 +123,41 @@ def test_mp3_conversion_preserves_embedded_cover(tmp_path) -> None:
     assert any(key.startswith("APIC") for key in tags.keys())
 
 
+def test_legacy_uslt_tag_is_normalized(tmp_path) -> None:
+    import shutil
+    import subprocess
+
+    from mutagen.id3 import ID3, TXXX
+    from mutagen.mp3 import MP3
+
+    from app.services.converter import normalize_lyrics
+
+    if shutil.which("ffmpeg") is None:
+        import pytest
+
+        pytest.skip("ffmpeg is not installed")
+
+    lyrics = "Первая строка\nВторая строка"
+    target = tmp_path / "legacy.mp3"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-c:a", "libmp3lame", str(target),
+        ],
+        check=True,
+    )
+    tags = ID3(target)
+    tags.add(TXXX(encoding=3, desc="USLT", text=[lyrics]))
+    tags.save(v2_version=3)
+
+    normalize_lyrics(target)
+
+    tags = MP3(target).tags
+    assert any(key.startswith("USLT") and getattr(frame, "text", None) == lyrics for key, frame in tags.items())
+    assert not any(key.startswith("TXXX:USLT") for key in tags.keys())
+
+
 def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
     import shutil
     import subprocess
