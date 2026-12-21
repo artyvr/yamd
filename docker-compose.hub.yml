@@ -9,7 +9,7 @@ services:
     environment:
       DOWNLOAD_DIR: /downloads
       DATA_DIR: /data
-      SECRET_KEY: AcuPpVrQhNUQWPQUpsqjUQ_s7G6kXnxuFkw_nmy_VJnVs-FH1xD2rfVjxFXBJAsT
+      SECRET_KEY: change-me-in-production-please
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: admin
       COOKIE_SECURE: "false"

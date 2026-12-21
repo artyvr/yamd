@@ -50,8 +50,37 @@ ADMIN_PASSWORD=strong-password
 COOKIE_SECURE=false
 ```
 
-## Образ на Docker Hub
+## Готовый образ с Docker Hub
 
+Файл [`docker-compose.hub.yml`](docker-compose.hub.yml) — минимальный вариант без сборки: образ тянется с Docker Hub, все переменные прописаны прямо в файле, `.env` не нужен.
+
+```bash
+docker compose -f docker-compose.hub.yml up -d
+```
+
+```yaml
+# docker compose -f docker-compose.hub.yml up -d
+
+services:
+  ymd-web:
+    image: artyvr/yamd-web:latest
+    pull_policy: always
+    ports:
+      - "8008:8008"
+    environment:
+      DOWNLOAD_DIR: /downloads
+      DATA_DIR: /data
+      SECRET_KEY: change-me-in-production-please
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin
+      COOKIE_SECURE: "false"
+    volumes:
+      - ./downloads:/downloads
+      - ./data:/data
+    restart: unless-stopped
+```
+
+Если логин на Docker Hub отличается от `artyvr`, замените его в поле `image`. Перед публичным доступом поменяйте `SECRET_KEY` и `ADMIN_PASSWORD`.
 
 ## Локальный запуск
 
