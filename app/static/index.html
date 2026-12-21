@@ -74,16 +74,16 @@
           <details class="more">
             <summary>Ещё настройки</summary>
             <div class="form-grid">
-              <label class="field"><span>Шаблон пути</span><input id="path_pattern" value="#album-artist/#album/#number - #title" /></label>
               <label class="field"><span>Задержка, сек</span><input id="delay" type="number" min="0" max="30" value="0" /></label>
               <label class="field"><span>Таймаут, сек</span><input id="timeout" type="number" min="1" max="120" value="20" /></label>
               <label class="field"><span>Повторы</span><input id="tries" type="number" min="0" max="100" value="20" /></label>
               <label class="field"><span>Пауза повтора, сек</span><input id="retry_delay" type="number" min="0" max="120" value="5" /></label>
               <label class="field"><span>Совместимость тегов</span><select id="compatibility_level"><option value="1">1</option><option value="0">0</option></select></label>
             </div>
+            <p class="muted-note">Имя файла: <code>Исполнитель - Название трека (Альбом).mp3</code>. Метаданные сохраняются в тегах.</p>
             <div class="checks">
               <label class="check"><input type="checkbox" id="skip_existing" checked />Пропускать существующие</label>
-              <label class="check"><input type="checkbox" id="embed_cover" />Встраивать обложку</label>
+              <label class="check"><input type="checkbox" id="embed_cover" checked />Встраивать обложку</label>
               <label class="check"><input type="checkbox" id="only_music" />Только музыка</label>
               <label class="check"><input type="checkbox" id="stick_to_artist" />Только альбомы артиста</label>
               <label class="check"><input type="checkbox" id="unsafe_path" />Unsafe path</label>

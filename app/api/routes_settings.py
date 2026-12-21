@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 
 from .. import db
 from ..config import settings
-from ..schemas import SettingsPayload
+from ..schemas import DEFAULT_PATH_PATTERN, SettingsPayload, normalize_path_pattern
 from .deps import current_user
 
 router = APIRouter(prefix="/api", tags=["settings"])
@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api", tags=["settings"])
 def defaults() -> dict[str, Any]:
     return {
         "download_dir": str(settings.download_dir),
-        "default_path_pattern": "#album-artist/#album/#number - #title",
+        "default_path_pattern": DEFAULT_PATH_PATTERN,
         "qualities": [
             {"value": 0, "label": "Низкое (AAC 64 kbps)"},
             {"value": 1, "label": "Оптимальное (AAC 192 kbps)"},
@@ -32,10 +32,15 @@ def defaults() -> dict[str, Any]:
 
 @router.get("/settings")
 def get_settings(user: Any = Depends(current_user)) -> dict[str, Any]:
-    return {"values": db.load_user_settings(int(user["id"]))}
+    values = db.load_user_settings(int(user["id"]))
+    values["path_pattern"] = normalize_path_pattern(str(values.get("path_pattern") or ""))
+    return {"values": values}
 
 
 @router.put("/settings")
 def put_settings(payload: SettingsPayload, user: Any = Depends(current_user)) -> dict[str, bool]:
-    db.save_user_settings(int(user["id"]), payload.values)
+    values = dict(payload.values)
+    if "path_pattern" in values:
+        values["path_pattern"] = normalize_path_pattern(str(values.get("path_pattern") or ""))
+    db.save_user_settings(int(user["id"]), values)
     return {"ok": True}

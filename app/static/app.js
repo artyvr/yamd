@@ -95,7 +95,6 @@
       timeout: Number($('timeout').value),
       tries: Number($('tries').value),
       retry_delay: Number($('retry_delay').value),
-      path_pattern: $('path_pattern').value.trim(),
       compatibility_level: Number($('compatibility_level').value),
       skip_existing: $('skip_existing').checked,
       embed_cover: $('embed_cover').checked,
@@ -244,7 +243,7 @@
     $('token-delete').addEventListener('click', deleteToken);
     $('token-show').addEventListener('click', () => { const i = $('token-input'); i.type = i.type === 'password' ? 'text' : 'password'; });
     $('download-form').addEventListener('submit', submitDownload);
-    ['quality','lyrics_format','cover_resolution','mp3_bitrate','subdir','path_pattern','delay','timeout','tries','retry_delay','compatibility_level','skip_existing','embed_cover','only_music','stick_to_artist','unsafe_path','flat_folder','convert_mp3'].forEach(id => $(id).addEventListener('change', saveSettings));
+    ['quality','lyrics_format','cover_resolution','mp3_bitrate','subdir','delay','timeout','tries','retry_delay','compatibility_level','skip_existing','embed_cover','only_music','stick_to_artist','unsafe_path','flat_folder','convert_mp3'].forEach(id => $(id).addEventListener('change', saveSettings));
     $('urls-file').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; const t = await f.text(); $('urls_text').value = ($('urls_text').value ? $('urls_text').value + '\n' : '') + t.trim(); e.target.value = ''; });
     $('jobs-refresh').addEventListener('click', () => { refreshJobs(); refreshDetail(); });
     $('jobs-clear').addEventListener('click', async () => { if (!confirm('Очистить завершённые, отменённые и ошибочные задачи?')) return; await api('/api/jobs/clear', { method: 'DELETE', body: JSON.stringify({}) }); state.selected = null; refreshJobs(); $('detail-logs').textContent = ''; });

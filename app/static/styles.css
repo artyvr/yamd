@@ -108,5 +108,8 @@ textarea { resize:vertical; min-height:64px; font-family:var(--mono); }
 .auth-head h2 { font-size:18px; margin:0 0 4px; }
 .auth-head p { color:var(--muted); margin:0; font-size:12px; }
 .footer { margin-top:12px; padding:8px 2px; color:var(--muted); font-size:11px; text-align:center; }
+.muted-note { margin:8px 0 0; color:var(--muted); font-size:12px; }
+.muted-note code { font-family:var(--mono); font-size:11px; color:var(--text); background:var(--panel-2); padding:1px 5px; border-radius:6px; border:1px solid var(--border); }
+
 @media (max-width:900px) { .form-grid, .checks, .two-col { grid-template-columns:1fr 1fr; } }
 @media (max-width:620px) { .form-grid, .checks, .two-col { grid-template-columns:1fr; } .app-shell { padding:9px; } }

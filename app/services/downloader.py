@@ -175,13 +175,42 @@ class JobManager:
         return lambda: job.cancel_requested.is_set()
 
     @staticmethod
+    def _sanitize_name(value: str) -> str:
+        cleaned = value.strip()
+        for char in '/\\:*?"<>|\n\r\t':
+            cleaned = cleaned.replace(char, "_")
+        cleaned = " ".join(cleaned.split())
+        return cleaned.strip(" .") or "unknown"
+
+    @staticmethod
+    def _trim_to_bytes(value: str, limit: int = 180) -> str:
+        data = value.encode("utf-8")
+        if len(data) <= limit:
+            return value
+        cut = data[:limit]
+        while cut:
+            try:
+                return cut.decode("utf-8").rstrip()
+            except UnicodeDecodeError:
+                cut = cut[:-1]
+        return "track"
+
+    @staticmethod
+    def _track_basename(track: Track) -> str:
+        artists = ", ".join(a.name for a in track.artists if a.name).strip() or "Unknown Artist"
+        title = core.full_title(track).strip() or str(track.id)
+        album = ""
+        if track.albums:
+            album = core.full_title(track.albums[0]).strip()
+        name = f"{artists} - {title}"
+        if album:
+            name = f"{name} ({album})"
+        return JobManager._trim_to_bytes(JobManager._sanitize_name(name), 180)
+
+    @staticmethod
     def _target_path(base: Path, track: Track, req: DownloadRequest) -> Path:
-        if req.flat_folder:
-            name = f"{track.id} - " + ", ".join(a.name for a in track.artists if a.name) + " - " + track.title
-            for char in '/\\:*?"<>|':
-                name = name.replace(char, "_")
-            return base / name[:180]
-        return base / core.prepare_base_path(Path(req.path_pattern), track, req.unsafe_path)
+        # File name format is fixed: "Artist - Title (Album).ext"; metadata stays in tags.
+        return base / JobManager._track_basename(track)
 
     @staticmethod
     def _preserve_cover(source: Path, base_path: Path, req: DownloadRequest) -> None:

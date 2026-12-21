@@ -4,6 +4,20 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
+DEFAULT_PATH_PATTERN = "#track-artist - #title (#album)"
+LEGACY_PATH_PATTERNS = {
+    "#album-artist/#album/#number - #title",
+    "#track-artist-#title",
+    "#track-artist - #title",
+}
+
+
+def normalize_path_pattern(value: str) -> str:
+    value = (value or "").strip()
+    if not value or value in LEGACY_PATH_PATTERNS:
+        return DEFAULT_PATH_PATTERN
+    return value
+
 
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=64)
@@ -24,7 +38,7 @@ class DownloadRequest(BaseModel):
     urls_text: str = ""
     quality: int = Field(0, ge=0, le=2)
     lyrics_format: str = Field("none")
-    embed_cover: bool = False
+    embed_cover: bool = True
     cover_resolution: str = "400"
     skip_existing: bool = True
     only_music: bool = False
@@ -34,7 +48,7 @@ class DownloadRequest(BaseModel):
     timeout: int = Field(20, ge=1, le=120)
     tries: int = Field(20, ge=0, le=100)
     retry_delay: int = Field(5, ge=0, le=120)
-    path_pattern: str = "#album-artist/#album/#number - #title"
+    path_pattern: str = Field(DEFAULT_PATH_PATTERN, min_length=1)
     unsafe_path: bool = False
     subdir: str = ""
     flat_folder: bool = False

@@ -50,9 +50,12 @@ def test_batch_urls_are_counted(app_client: TestClient) -> None:
 
 
 def test_settings_are_per_user(app_client: TestClient) -> None:
+    from app.schemas import DEFAULT_PATH_PATTERN
+
     values = {"quality": 2, "convert_mp3": True, "mp3_bitrate": 320, "flat_folder": True}
+    expected = {**values, "path_pattern": DEFAULT_PATH_PATTERN}
     assert app_client.put("/api/settings", json={"values": values}).status_code == 200
-    assert app_client.get("/api/settings").json()["values"] == values
+    assert app_client.get("/api/settings").json()["values"] == expected
 
 
 def test_files_are_scoped_to_user(app_client: TestClient) -> None:
@@ -276,12 +279,39 @@ def test_flat_mode_keeps_unique_cover(app_client: TestClient, tmp_path) -> None:
 
     cover = tmp_path / "cover.jpg"
     cover.write_bytes(b"cover-data")
-    base = tmp_path / "123 - artist - title"
-    req = DownloadRequest(flat_folder=True)
+    base = tmp_path / "artist - title (album)"
+    req = DownloadRequest(flat_folder=True, embed_cover=False)
 
     JobManager._preserve_cover(cover, base, req)
 
-    assert (tmp_path / "123 - artist - title - cover.jpg").read_bytes() == b"cover-data"
+    assert (tmp_path / "artist - title (album) - cover.jpg").read_bytes() == b"cover-data"
+
+
+def test_track_filename_contains_artist_title_and_album() -> None:
+    from app.services.downloader import JobManager
+
+    class Artist:
+        name = "Артист"
+
+    class Album:
+        title = "Альбом"
+        version = None
+        artists = [Artist()]
+
+        def __getitem__(self, key: str) -> str | None:
+            return getattr(self, key)
+
+    class TrackStub:
+        id = 42
+        title = "Песня"
+        version = None
+        artists = [Artist()]
+        albums = [Album()]
+
+        def __getitem__(self, key: str) -> str | None:
+            return getattr(self, key)
+
+    assert JobManager._track_basename(TrackStub()) == "Артист - Песня (Альбом)"
 
 
 def test_logout_and_registration(app_client: TestClient) -> None:
