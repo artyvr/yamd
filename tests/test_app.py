@@ -346,6 +346,27 @@ def test_target_path_uses_fixed_filename(tmp_path) -> None:
     assert normalize_path_pattern(req.path_pattern) == "#track-artist - #title (#album)"
 
 
+def test_ui_uses_unified_theme_components() -> None:
+    import re
+    from pathlib import Path
+
+    static = Path(__file__).resolve().parents[1] / "app" / "static"
+    html = (static / "index.html").read_text(encoding="utf-8")
+    js = (static / "app.js").read_text(encoding="utf-8")
+    css = (static / "styles.css").read_text(encoding="utf-8")
+
+    assert "<select" not in html
+    assert not re.search(r"\btitle=", html + js)
+    assert "data-tip=" in html
+    for component in (".select-menu", ".select-option", ".tooltip", ".modal-card", ".check input[type=\"checkbox\"]"):
+        assert component in css
+    assert "askConfirm" in js
+
+    ids = set(re.findall(r'id="([^"]+)"', html))
+    js_ids = set(re.findall(r"\$\('([^']+)'\)", js))
+    assert not js_ids - ids
+
+
 def test_public_registration_is_disabled(app_client: TestClient) -> None:
     assert app_client.post("/api/auth/register", json={"username": "x", "password": "y"}).status_code == 404
     assert app_client.get("/api/auth/config").status_code == 404

@@ -14,7 +14,8 @@
 
   function notify(msg, error = false) {
     const el = $('notice');
-    el.textContent = msg;
+    $('notice-icon').querySelector('use').setAttribute('href', `#i-${error ? 'alert' : 'check'}`);
+    $('notice-text').textContent = msg;
     el.classList.toggle('error', error);
     el.hidden = false;
     clearTimeout(notify._t);
@@ -34,6 +35,155 @@
     return data;
   }
 
+  /* ---------- единые всплывающие подсказки ---------- */
+  let tipTarget = null;
+
+  function showTip(el) {
+    const text = el.dataset.tip;
+    if (!text) return;
+    tipTarget = el;
+    const tip = $('tooltip');
+    tip.textContent = text;
+    tip.hidden = false;
+    const r = el.getBoundingClientRect();
+    const t = tip.getBoundingClientRect();
+    const gap = 8;
+    const left = Math.max(6, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 6));
+    const above = r.top - t.height - gap;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${above >= 6 ? above : r.bottom + gap}px`;
+  }
+
+  function hideTip() {
+    $('tooltip').hidden = true;
+    tipTarget = null;
+  }
+
+  /* ---------- собственные выпадающие списки ---------- */
+  function closeSelects(except = null) {
+    document.querySelectorAll('[data-select].is-open').forEach(root => {
+      if (root === except) return;
+      root.querySelector('.select-menu').hidden = true;
+      root.setAttribute('aria-expanded', 'false');
+      root.classList.remove('is-open');
+    });
+  }
+
+  function toggleSelect(root, force) {
+    const open = force ?? root.querySelector('.select-menu').hidden;
+    closeSelects(root);
+    const menu = root.querySelector('.select-menu');
+    menu.hidden = !open;
+    root.setAttribute('aria-expanded', String(open));
+    root.classList.toggle('is-open', open);
+    if (open) (menu.querySelector('.select-option.is-selected') || menu.querySelector('.select-option'))?.focus();
+  }
+
+  function chooseSelect(root, value, notifyChange = true) {
+    const options = [...root.querySelectorAll('.select-option')];
+    const option = options.find(o => o.dataset.value === String(value));
+    if (!option) return;
+    root.dataset.value = option.dataset.value;
+    root.querySelector('.select-value').textContent = option.textContent.trim();
+    options.forEach(o => {
+      const active = o === option;
+      o.classList.toggle('is-selected', active);
+      o.setAttribute('aria-selected', String(active));
+    });
+    closeSelects();
+    if (notifyChange) {
+      root.focus();
+      root.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  function handleSelectKey(root, e) {
+    const menu = root.querySelector('.select-menu');
+    const options = [...menu.querySelectorAll('.select-option')];
+    const current = options.findIndex(o => o.dataset.value === root.dataset.value);
+    const open = !menu.hidden;
+
+    if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSelects();
+      root.focus();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) return toggleSelect(root, true);
+      const active = options.indexOf(document.activeElement);
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      const next = active < 0 ? (current >= 0 ? current : 0) : (active + step + options.length) % options.length;
+      options[next].focus();
+      return;
+    }
+    if (e.key === 'Home' || e.key === 'End') {
+      if (!open) return;
+      e.preventDefault();
+      options[e.key === 'Home' ? 0 : options.length - 1].focus();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!open) return toggleSelect(root, true);
+      const active = document.activeElement;
+      chooseSelect(root, active?.classList.contains('select-option') ? active.dataset.value : root.dataset.value);
+      return;
+    }
+    if (e.key === 'Tab' && open) closeSelects();
+  }
+
+  function setupSelects() {
+    document.querySelectorAll('[data-select]').forEach(root => {
+      root.addEventListener('click', e => {
+        const option = e.target.closest('.select-option');
+        if (option) return chooseSelect(root, option.dataset.value);
+        toggleSelect(root);
+      });
+      root.addEventListener('keydown', e => handleSelectKey(root, e));
+    });
+    document.addEventListener('click', e => { if (!e.target.closest('[data-select]')) closeSelects(); });
+  }
+
+  function getVal(id) {
+    const el = $(id);
+    return el?.dataset.select !== undefined ? el.dataset.value : el.value;
+  }
+
+  function setVal(id, value) {
+    const el = $(id);
+    if (!el) return;
+    if (el.dataset.select !== undefined) {
+      const option = [...el.querySelectorAll('.select-option')].find(o => o.dataset.value === String(value));
+      if (option) chooseSelect(el, option.dataset.value, false);
+    } else {
+      el.value = String(value);
+    }
+  }
+
+  /* ---------- собственный диалог подтверждения ---------- */
+  let confirmResolve = null;
+
+  function askConfirm(message, title = 'Подтверждение') {
+    return new Promise(resolve => {
+      confirmResolve = resolve;
+      $('confirm-title').textContent = title;
+      $('confirm-message').textContent = message;
+      $('confirm-modal').hidden = false;
+      $('confirm-cancel').focus();
+    });
+  }
+
+  function finishConfirm(answer) {
+    $('confirm-modal').hidden = true;
+    const resolve = confirmResolve;
+    confirmResolve = null;
+    if (resolve) resolve(answer);
+  }
+
+  /* ---------- приложение ---------- */
   function applyTheme() {
     document.documentElement.dataset.theme = state.theme;
     $('theme-toggle').querySelector('use').setAttribute('href', `#i-${state.theme === 'dark' ? 'sun' : 'moon'}`);
@@ -85,15 +235,15 @@
       url: $('url').value.trim(),
       urls_text: $('urls_text').value.trim(),
       subdir: $('subdir').value.trim(),
-      quality: Number($('quality').value),
-      lyrics_format: $('lyrics_format').value,
-      cover_resolution: $('cover_resolution').value,
-      mp3_bitrate: Number($('mp3_bitrate').value),
+      quality: Number(getVal('quality')),
+      lyrics_format: getVal('lyrics_format'),
+      cover_resolution: getVal('cover_resolution'),
+      mp3_bitrate: Number(getVal('mp3_bitrate')),
       delay: Number($('delay').value),
       timeout: Number($('timeout').value),
       tries: Number($('tries').value),
       retry_delay: Number($('retry_delay').value),
-      compatibility_level: Number($('compatibility_level').value),
+      compatibility_level: Number(getVal('compatibility_level')),
       skip_existing: $('skip_existing').checked,
       embed_cover: $('embed_cover').checked,
       only_music: $('only_music').checked,
@@ -111,7 +261,7 @@
         const el = $(key);
         if (!el) return;
         if (typeof value === 'boolean') el.checked = value;
-        else el.value = String(value);
+        else setVal(key, value);
       });
     } catch { /* ignore */ }
   }
@@ -147,9 +297,11 @@
     const input = $('token-input');
     const visible = input.type === 'password';
     input.type = visible ? 'text' : 'password';
-    $('token-show').querySelector('use').setAttribute('href', `#i-${visible ? 'eye-off' : 'eye'}`);
-    $('token-show').title = visible ? 'Скрыть токен' : 'Показать токен';
-    $('token-show').setAttribute('aria-label', $('token-show').title);
+    const btn = $('token-show');
+    btn.querySelector('use').setAttribute('href', `#i-${visible ? 'eye-off' : 'eye'}`);
+    btn.dataset.tip = visible ? 'Скрыть токен' : 'Показать токен';
+    btn.setAttribute('aria-label', btn.dataset.tip);
+    if (!$('tooltip').hidden && tipTarget === btn) showTip(btn);
   }
 
   async function refreshJobs() {
@@ -236,10 +388,10 @@
       $('file-list').innerHTML = items.length ? items.map(f => `
         <div class="file-row">
           <div class="file-name">${f.is_dir
-            ? `<button type="button" data-dir="${escapeHtml(f.path)}" title="Открыть папку">${icon('folder')}${escapeHtml(f.name)}</button>`
-            : `<span title="${escapeHtml(f.name)}">${icon('music')}${escapeHtml(f.name)}</span>`}</div>
+            ? `<button type="button" data-dir="${escapeHtml(f.path)}" data-tip="Открыть папку">${icon('folder')}${escapeHtml(f.name)}</button>`
+            : `<span data-tip="${escapeHtml(f.name)}">${icon('music')}${escapeHtml(f.name)}</span>`}</div>
           <div class="file-size">${f.is_dir ? 'папка' : fmtSize(f.size)}</div>
-          <div class="file-action">${f.is_dir ? '' : `<a href="/api/files/download?path=${encodeURIComponent(f.path)}" title="Скачать" aria-label="Скачать">${icon('download')}</a>`}</div>
+          <div class="file-action">${f.is_dir ? '' : `<a href="/api/files/download?path=${encodeURIComponent(f.path)}" data-tip="Скачать" aria-label="Скачать">${icon('download')}</a>`}</div>
         </div>`).join('') : '<div class="empty">Папка пуста</div>';
       $('file-list').querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => loadFiles(b.dataset.dir)));
     } catch (err) { notify(err.message, true); }
@@ -285,6 +437,30 @@
 
   function bind() {
     applyTheme();
+    setupSelects();
+    hideTip();
+
+    document.addEventListener('pointerover', e => {
+      const el = e.target.closest?.('[data-tip]');
+      if (el && el !== tipTarget) showTip(el);
+    });
+    document.addEventListener('pointerout', e => {
+      const el = e.target.closest?.('[data-tip]');
+      if (el && !el.contains(e.relatedTarget)) hideTip();
+    });
+    document.addEventListener('focusin', e => {
+      const el = e.target.closest?.('[data-tip]');
+      if (el) showTip(el);
+    });
+    document.addEventListener('focusout', hideTip);
+    window.addEventListener('scroll', hideTip, true);
+    window.addEventListener('resize', hideTip);
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (!$('confirm-modal').hidden) finishConfirm(false);
+      else if (!$('users-modal').hidden) closeUsers();
+    });
+
     $('theme-toggle').addEventListener('click', () => {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
       localStorage.setItem('ymd_theme', state.theme);
@@ -294,7 +470,9 @@
     $('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); location.reload(); });
     $('users-btn').addEventListener('click', openUsers);
     document.querySelectorAll('[data-close-modal]').forEach(el => el.addEventListener('click', closeUsers));
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('users-modal').hidden) closeUsers(); });
+    document.querySelectorAll('[data-close-confirm]').forEach(el => el.addEventListener('click', () => finishConfirm(false)));
+    $('confirm-cancel').addEventListener('click', () => finishConfirm(false));
+    $('confirm-ok').addEventListener('click', () => finishConfirm(true));
     $('create-user-form').addEventListener('submit', createUser);
     $('token-save').addEventListener('click', saveToken);
     $('token-delete').addEventListener('click', deleteToken);
@@ -310,7 +488,7 @@
     });
     $('jobs-refresh').addEventListener('click', () => { refreshJobs(); refreshDetail(); });
     $('jobs-clear').addEventListener('click', async () => {
-      if (!confirm('Очистить завершённые, отменённые и ошибочные задачи?')) return;
+      if (!await askConfirm('Очистить завершённые, отменённые и ошибочные задачи?')) return;
       await api('/api/jobs/clear', { method: 'DELETE', body: JSON.stringify({}) });
       state.selected = null;
       refreshJobs();
