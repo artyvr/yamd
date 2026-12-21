@@ -212,12 +212,18 @@
     $('token-delete').hidden = !user.yandex_token_set;
   }
 
+  function finishBoot() {
+    document.body.classList.remove('app-booting');
+  }
+
   async function checkAuth() {
     try {
       showApp(await api('/api/auth/me'));
     } catch {
       $('auth-card').hidden = false;
       $('main-app').hidden = true;
+    } finally {
+      finishBoot();
     }
   }
 

@@ -357,6 +357,11 @@ def test_ui_uses_unified_theme_components() -> None:
 
     assert "<select" not in html
     assert not re.search(r"\btitle=", html + js)
+    # Neither the login nor the app is painted until the session check finishes
+    assert 'class="app-booting"' in html
+    assert 'id="boot-state"' in html
+    assert ".app-booting #auth-card" in css
+    assert "finishBoot()" in js
     # A <label> containing <button> forwards clicks to its first button,
     # which instantly closes a custom dropdown.
     assert not any("data-select" in label for label in re.findall(r"<label\b.*?</label>", html, re.S))
