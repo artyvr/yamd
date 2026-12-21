@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import shutil
+
+import pytest
 from fastapi.testclient import TestClient
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
 
 
 def test_health(app_client: TestClient) -> None:
@@ -84,18 +89,13 @@ def test_job_keeps_token_out_of_request_payload() -> None:
     assert "token" not in req.model_dump()
 
 
+@needs_ffmpeg
 def test_mp3_conversion_preserves_embedded_cover(tmp_path) -> None:
-    import shutil
     import subprocess
 
     from mutagen.mp3 import MP3
 
     from app.services.converter import convert_to_mp3
-
-    if shutil.which("ffmpeg") is None:
-        import pytest
-
-        pytest.skip("ffmpeg is not installed")
 
     cover = tmp_path / "cover.jpg"
     source = tmp_path / "source.m4a"
@@ -126,19 +126,14 @@ def test_mp3_conversion_preserves_embedded_cover(tmp_path) -> None:
     assert any(key.startswith("APIC") for key in tags.keys())
 
 
+@needs_ffmpeg
 def test_legacy_uslt_tag_is_normalized(tmp_path) -> None:
-    import shutil
     import subprocess
 
     from mutagen.id3 import ID3, TXXX
     from mutagen.mp3 import MP3
 
     from app.services.converter import normalize_lyrics
-
-    if shutil.which("ffmpeg") is None:
-        import pytest
-
-        pytest.skip("ffmpeg is not installed")
 
     lyrics = "Первая строка\nВторая строка"
     target = tmp_path / "legacy.mp3"
@@ -161,18 +156,13 @@ def test_legacy_uslt_tag_is_normalized(tmp_path) -> None:
     assert not any(key.startswith("TXXX:USLT") for key in tags.keys())
 
 
+@needs_ffmpeg
 def test_lyrics_fallback_is_written_when_ffmpeg_drops_tag(tmp_path) -> None:
-    import shutil
     import subprocess
 
     from mutagen.mp3 import MP3
 
     from app.services.converter import normalize_lyrics
-
-    if shutil.which("ffmpeg") is None:
-        import pytest
-
-        pytest.skip("ffmpeg is not installed")
 
     lyrics = "Текст из исходного файла"
     target = tmp_path / "no-lyrics.mp3"
@@ -191,8 +181,8 @@ def test_lyrics_fallback_is_written_when_ffmpeg_drops_tag(tmp_path) -> None:
     assert any(frame.text == lyrics for key, frame in mp3_tags.items() if key.startswith("USLT"))
 
 
+@needs_ffmpeg
 def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
-    import shutil
     import subprocess
 
     from mutagen.flac import FLAC
@@ -201,11 +191,6 @@ def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
     from mutagen.mp4 import MP4
 
     from app.services.converter import convert_to_mp3
-
-    if shutil.which("ffmpeg") is None:
-        import pytest
-
-        pytest.skip("ffmpeg is not installed")
 
     lyrics = "Первая строка\nВторая строка"
     cases = [
@@ -244,6 +229,7 @@ def test_mp3_conversion_preserves_lyrics(tmp_path) -> None:
         assert lyrics in values
 
 
+@needs_ffmpeg
 def test_unconverted_flac_keeps_lyrics(app_client: TestClient, tmp_path) -> None:
     import subprocess
 
