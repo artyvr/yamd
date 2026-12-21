@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Generator, Iterable
+from collections.abc import Callable, Generator, Iterable
 from typing import Any
 from urllib.parse import urlparse
 
 from yandex_music import Album, Track
+
+from ..schemas import DownloadRequest
 
 TRACK_RE = re.compile(r"track/(\d+)")
 ALBUM_RE = re.compile(r"album/(\d+)$")
@@ -66,7 +68,11 @@ def parse_target(url: str) -> dict[str, str]:
     raise ValueError(f"Не удалось распознать URL: {url}")
 
 
-def _album_tracks(client: Any, album_ids: Iterable[Any], should_stop: Any) -> Generator[Track, None, None]:
+def _album_tracks(
+    client: Any,
+    album_ids: Iterable[Any],
+    should_stop: Callable[[], bool],
+) -> Generator[Track, None, None]:
     for album_id in album_ids:
         if should_stop():
             return
@@ -82,9 +88,9 @@ def _album_tracks(client: Any, album_ids: Iterable[Any], should_stop: Any) -> Ge
 def collect_tracks(
     client: Any,
     target: dict[str, str],
-    req: Any,
-    log: Any,
-    should_stop: Any,
+    req: DownloadRequest,
+    log: Callable[[str], None],
+    should_stop: Callable[[], bool],
 ) -> tuple[Iterable[Track], int | None]:
     def album_filter(album: Album) -> bool:
         title = album.title
@@ -160,8 +166,6 @@ def collect_tracks(
         else:
             playlists = client.playlists_list(playlist_id)
             playlist = playlists[0] if isinstance(playlists, list) and playlists else None
-            if playlist is None:
-                playlist = client.playlists_list(playlist_id)
     if playlist is None:
         raise ValueError("Не удалось получить плейлист")
 

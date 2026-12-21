@@ -1,16 +1,18 @@
 services:
   ymd-web:
     build: .
+    image: ${IMAGE_NAME:-yamd-web:local}
     container_name: yandex-music-downloader-web
+    init: true
     ports:
       - "8008:8008"
     environment:
       DOWNLOAD_DIR: /downloads
       DATA_DIR: /data
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production-please}
-      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
       - ./downloads:/downloads
       - ./data:/data
@@ -19,5 +21,10 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped

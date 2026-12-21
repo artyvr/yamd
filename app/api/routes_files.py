@@ -6,15 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from .. import db
+from ..types import UserRow
 from .deps import current_user
 
 router = APIRouter(prefix="/api", tags=["files"])
 
 
 @router.get("/files")
-def list_files(path: str = Query(""), user: Any = Depends(current_user)) -> dict[str, Any]:
+def list_files(path: str = Query(""), user: UserRow = Depends(current_user)) -> dict[str, Any]:
     try:
-        base = db.resolve_user_path(int(user["id"]), user["username"], path)
+        base = db.resolve_user_path(user["id"], user["username"], path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not base.exists():
@@ -22,8 +23,8 @@ def list_files(path: str = Query(""), user: Any = Depends(current_user)) -> dict
     if not base.is_dir():
         raise HTTPException(status_code=400, detail="Путь указывает на файл")
 
-    root = db.get_user_dir(int(user["id"]), user["username"])
-    items = []
+    root = db.get_user_dir(user["id"], user["username"])
+    items: list[dict[str, Any]] = []
     for item in sorted(base.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
         try:
             stat = item.stat()
@@ -42,9 +43,9 @@ def list_files(path: str = Query(""), user: Any = Depends(current_user)) -> dict
 
 
 @router.get("/files/download")
-def download_file(path: str = Query(...), user: Any = Depends(current_user)) -> FileResponse:
+def download_file(path: str = Query(...), user: UserRow = Depends(current_user)) -> FileResponse:
     try:
-        target = db.resolve_user_path(int(user["id"]), user["username"], path)
+        target = db.resolve_user_path(user["id"], user["username"], path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not target.is_file():

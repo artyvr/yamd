@@ -267,7 +267,7 @@ def test_unconverted_flac_keeps_lyrics(app_client: TestClient, tmp_path) -> None
     tags["lyrics"] = lyrics
     tags.save()
 
-    result = JobManager._finalize(None, source, target, None, DownloadRequest(convert_mp3=False))
+    result = JobManager._finalize(source, target, DownloadRequest(convert_mp3=False))
 
     assert result == target
     assert FLAC(target)["lyrics"] == [lyrics]
@@ -314,13 +314,63 @@ def test_track_filename_contains_artist_title_and_album() -> None:
     assert JobManager._track_basename(TrackStub()) == "Артист - Песня (Альбом)"
 
 
-def test_logout_and_registration(app_client: TestClient) -> None:
+def test_target_path_uses_fixed_filename(tmp_path) -> None:
+    from pathlib import Path
+
+    from app.schemas import DownloadRequest, normalize_path_pattern
+    from app.services.downloader import JobManager
+
+    class Artist:
+        name = "Артист"
+
+    class Album:
+        title = "Альбом"
+        version = None
+        artists = [Artist()]
+
+        def __getitem__(self, key: str) -> str | None:
+            return getattr(self, key)
+
+    class TrackStub:
+        id = 42
+        title = "Песня"
+        version = None
+        artists = [Artist()]
+        albums = [Album()]
+
+        def __getitem__(self, key: str) -> str | None:
+            return getattr(self, key)
+
+    assert JobManager._target_path(Path(tmp_path), TrackStub()) == tmp_path / "Артист - Песня (Альбом)"
+    req = DownloadRequest(path_pattern="#album-artist/#album/#number - #title")
+    assert normalize_path_pattern(req.path_pattern) == "#track-artist - #title (#album)"
+
+
+def test_public_registration_is_disabled(app_client: TestClient) -> None:
+    assert app_client.post("/api/auth/register", json={"username": "x", "password": "y"}).status_code == 404
+    assert app_client.get("/api/auth/config").status_code == 404
+
+
+def test_admin_creates_users(app_client: TestClient) -> None:
     assert app_client.post("/api/auth/logout").status_code == 200
     assert app_client.get("/api/auth/me").status_code == 401
+    assert app_client.get("/api/admin/users").status_code == 401
 
-    registered = app_client.post(
-        "/api/auth/register", json={"username": "user2", "password": "password2"}
+    assert app_client.post("/api/auth/login", json={"username": "admin", "password": "admin"}).status_code == 200
+    created = app_client.post(
+        "/api/admin/users",
+        json={"username": "user2", "password": "password2"},
     )
-    assert registered.status_code == 200
-    assert registered.json()["user"]["is_admin"] is False
-    assert app_client.get("/api/auth/me").json()["username"] == "user2"
+    assert created.status_code == 201
+    assert created.json()["user"]["is_admin"] is False
+    assert any(u["username"] == "user2" for u in app_client.get("/api/admin/users").json()["items"])
+
+    assert app_client.post("/api/admin/users", json={"username": "user2", "password": "password2"}).status_code == 409
+    assert app_client.post("/api/auth/logout").status_code == 200
+    assert app_client.post("/api/auth/login", json={"username": "user2", "password": "password2"}).status_code == 200
+    assert app_client.get("/api/auth/me").json()["is_admin"] is False
+    assert app_client.get("/api/admin/users").status_code == 403
+    assert app_client.post("/api/admin/users", json={"username": "user3", "password": "password3"}).status_code == 403
+
+    app_client.post("/api/auth/logout")
+    assert app_client.post("/api/auth/login", json={"username": "admin", "password": "admin"}).status_code == 200

@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -94,10 +95,24 @@ class JobManager:
         self._queue: list[str] = []
         self._lock = threading.Lock()
         self._event = threading.Event()
-        self._thread = threading.Thread(target=self._worker_loop, name="ymd-worker", daemon=True)
+        self._stop = threading.Event()
+        self._thread = self._new_thread()
+
+    def _new_thread(self) -> threading.Thread:
+        return threading.Thread(target=self._worker_loop, name="ymd-worker", daemon=True)
 
     def start(self) -> None:
+        if self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = self._new_thread()
         self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._event.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=5)
 
     def submit(self, user_id: int, req: DownloadRequest, token: str) -> Job:
         job_id = uuid.uuid4().hex[:12]
@@ -149,7 +164,7 @@ class JobManager:
         return True
 
     def _worker_loop(self) -> None:
-        while True:
+        while not self._stop.is_set():
             self._event.wait(timeout=1)
             next_id: str | None = None
             with self._lock:
@@ -171,7 +186,7 @@ class JobManager:
                     job.persist()
 
     @staticmethod
-    def _safe_stop(job: Job):
+    def _safe_stop(job: Job) -> Callable[[], bool]:
         return lambda: job.cancel_requested.is_set()
 
     @staticmethod
@@ -208,7 +223,7 @@ class JobManager:
         return JobManager._trim_to_bytes(JobManager._sanitize_name(name), 180)
 
     @staticmethod
-    def _target_path(base: Path, track: Track, req: DownloadRequest) -> Path:
+    def _target_path(base: Path, track: Track) -> Path:
         # File name format is fixed: "Artist - Title (Album).ext"; metadata stays in tags.
         return base / JobManager._track_basename(track)
 
@@ -225,7 +240,7 @@ class JobManager:
                 return
 
     @staticmethod
-    def _finalize(job: Job, tmp_path: Path, final_path: Path, track: Track, req: DownloadRequest) -> Path:
+    def _finalize(tmp_path: Path, final_path: Path, req: DownloadRequest) -> Path:
         if not req.convert_mp3:
             tmp_path.rename(final_path)
             return final_path
@@ -290,7 +305,7 @@ class JobManager:
                         job.log(f"{prefix}Пропуск (недоступен)")
                         continue
 
-                    base_path = self._target_path(dest, track, job.req)
+                    base_path = self._target_path(dest, track)
                     suffix = ".mp3" if job.req.convert_mp3 else None
                     existing = (
                         [base_path.with_suffix(".mp3")]
@@ -322,7 +337,7 @@ class JobManager:
                         )
                         self._preserve_cover(tmp_path, base_path, job.req)
                         if job.req.convert_mp3:
-                            mp3 = self._finalize(job, tmp_path, base_path.with_suffix(".mp3"), track, job.req)
+                            mp3 = self._finalize(tmp_path, base_path.with_suffix(".mp3"), job.req)
                             job.log(f"{prefix}Сконвертировано: {mp3.name}")
                         job.done += 1
                     except Exception as exc:

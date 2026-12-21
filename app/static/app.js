@@ -2,7 +2,6 @@
   const $ = (id) => document.getElementById(id);
   const state = {
     user: null,
-    mode: 'login',
     selected: null,
     logOffset: 0,
     filesPath: '',
@@ -10,14 +9,17 @@
   };
   const labels = { queued: 'в очереди', running: 'идёт', completed: 'готово', failed: 'ошибка', cancelled: 'отменено' };
 
-  const notify = (msg, error = false) => {
+  const icon = (name, cls = '') => `<svg class="icon ${cls}"><use href="#i-${name}"></use></svg>`;
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function notify(msg, error = false) {
     const el = $('notice');
     el.textContent = msg;
     el.classList.toggle('error', error);
     el.hidden = false;
     clearTimeout(notify._t);
     notify._t = setTimeout(() => { el.hidden = true; }, error ? 6000 : 3000);
-  };
+  }
 
   async function api(url, options = {}) {
     const res = await fetch(url, {
@@ -34,7 +36,7 @@
 
   function applyTheme() {
     document.documentElement.dataset.theme = state.theme;
-    $('theme-toggle').textContent = state.theme === 'dark' ? '☀' : '◐';
+    $('theme-toggle').querySelector('use').setAttribute('href', `#i-${state.theme === 'dark' ? 'sun' : 'moon'}`);
   }
 
   function showApp(user) {
@@ -43,6 +45,7 @@
     $('main-app').hidden = false;
     $('user-chip').hidden = false;
     $('user-chip').textContent = user.username;
+    $('users-btn').hidden = !user.is_admin;
     $('logout-btn').hidden = false;
     updateTokenBadge(user);
     loadSettings();
@@ -59,15 +62,10 @@
 
   async function checkAuth() {
     try {
-      const user = await api('/api/auth/me');
-      showApp(user);
+      showApp(await api('/api/auth/me'));
     } catch {
-      const cfg = await api('/api/auth/config');
-      state.mode = cfg.users_count === 0 ? 'register' : 'login';
-      $('auth-title').textContent = state.mode === 'register' ? 'Создание аккаунта' : 'Вход';
-      $('auth-submit').textContent = state.mode === 'register' ? 'Создать' : 'Войти';
-      $('auth-switch').textContent = state.mode === 'register' ? 'Войти' : 'Регистрация';
-      $('auth-switch').hidden = !cfg.registration_enabled;
+      $('auth-card').hidden = false;
+      $('main-app').hidden = true;
     }
   }
 
@@ -75,8 +73,8 @@
     e.preventDefault();
     const payload = { username: $('auth-username').value.trim(), password: $('auth-password').value };
     try {
-      const path = state.mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-      const user = (await api(path, { method: 'POST', body: JSON.stringify(payload) })).user;
+      const { user } = await api('/api/auth/login', { method: 'POST', body: JSON.stringify(payload) });
+      $('auth-password').value = '';
       showApp({ ...user, yandex_token_set: false });
       notify('Добро пожаловать');
     } catch (err) { notify(err.message, true); }
@@ -108,9 +106,8 @@
 
   async function loadSettings() {
     try {
-      const data = await api('/api/settings');
-      const v = data.values || {};
-      Object.entries(v).forEach(([key, value]) => {
+      const { values = {} } = await api('/api/settings');
+      Object.entries(values).forEach(([key, value]) => {
         const el = $(key);
         if (!el) return;
         if (typeof value === 'boolean') el.checked = value;
@@ -133,8 +130,7 @@
     try {
       await api('/api/auth/token', { method: 'PUT', body: JSON.stringify({ token }) });
       $('token-input').value = '';
-      const me = await api('/api/auth/me');
-      updateTokenBadge(me);
+      updateTokenBadge(await api('/api/auth/me'));
       notify('Токен сохранён');
     } catch (err) { notify(err.message, true); }
   }
@@ -147,19 +143,28 @@
     } catch (err) { notify(err.message, true); }
   }
 
+  function toggleTokenVisibility() {
+    const input = $('token-input');
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    $('token-show').querySelector('use').setAttribute('href', `#i-${visible ? 'eye-off' : 'eye'}`);
+    $('token-show').title = visible ? 'Скрыть токен' : 'Показать токен';
+    $('token-show').setAttribute('aria-label', $('token-show').title);
+  }
+
   async function refreshJobs() {
     if (!state.user) return;
     try {
-      const data = await api('/api/jobs');
+      const { items } = await api('/api/jobs');
       const list = $('job-list');
-      if (!data.items.length) { list.innerHTML = '<div class="empty">Задач нет</div>'; return; }
-      list.innerHTML = data.items.map(j => `
+      if (!items.length) { list.innerHTML = '<div class="empty">Задач нет</div>'; return; }
+      list.innerHTML = items.map(j => `
         <div class="job-item ${j.id === state.selected ? 'active' : ''}" data-id="${j.id}">
           <span class="job-title">${escapeHtml(j.title || j.id)}</span>
           <span class="job-meta"><span class="status-${j.status}">${labels[j.status] || j.status}</span> · ${j.done}${j.total ? '/' + j.total : ''}</span>
         </div>`).join('');
       list.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => selectJob(el.dataset.id)));
-      if (!state.selected && data.items.length) selectJob(data.items[0].id);
+      if (!state.selected && items.length) selectJob(items[0].id);
     } catch (err) { if (err.message.includes('401')) location.reload(); }
   }
 
@@ -183,8 +188,9 @@
       $('detail-progress').style.width = pct + '%';
       $('detail-meta').textContent = `Обработано: ${j.done}${j.total ? ' / ' + j.total : ''} · пропущено: ${j.skipped} · ошибок: ${j.failed}${j.current ? ' · ' + j.current : ''}`;
       if (j.logs?.length) {
-        $('detail-logs').textContent += ($('detail-logs').textContent && !$('detail-logs').textContent.endsWith('\n') ? '\n' : '') + j.logs.join('\n');
-        const logs = $('detail-logs'); logs.scrollTop = logs.scrollHeight;
+        const logs = $('detail-logs');
+        logs.textContent += (logs.textContent && !logs.textContent.endsWith('\n') ? '\n' : '') + j.logs.join('\n');
+        logs.scrollTop = logs.scrollHeight;
       }
       state.logOffset = j.log_offset ?? state.logOffset;
       $('job-cancel').disabled = !['queued', 'running'].includes(j.status);
@@ -196,58 +202,126 @@
     const payload = formValues();
     if (!payload.url && !payload.urls_text) return notify('Укажите ссылку или список', true);
     saveSettings();
-    const btn = $('submit-btn'); btn.disabled = true; btn.textContent = 'Создание...';
+    const btn = $('submit-btn');
+    btn.disabled = true;
+    $('submit-label').textContent = 'Создание…';
     try {
       const job = await api('/api/jobs', { method: 'POST', body: JSON.stringify(payload) });
-      $('url').value = ''; $('urls_text').value = '';
-      await refreshJobs(); await selectJob(job.id);
+      $('url').value = '';
+      $('urls_text').value = '';
+      await refreshJobs();
+      await selectJob(job.id);
       notify('Задача создана');
     } catch (err) { notify(err.message, true); }
-    finally { btn.disabled = false; btn.textContent = 'Начать загрузку'; }
+    finally { btn.disabled = false; $('submit-label').textContent = 'Начать загрузку'; }
   }
 
-  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-  function fmtSize(n) { if (n == null) return '—'; if (n < 1024) return n + 'Б'; if (n < 1048576) return (n/1024).toFixed(1) + 'К'; return (n/1048576).toFixed(1) + 'М'; }
+  function fmtSize(n) {
+    if (n == null) return '—';
+    if (n < 1024) return n + 'Б';
+    if (n < 1048576) return (n / 1024).toFixed(1) + 'К';
+    return (n / 1048576).toFixed(1) + 'М';
+  }
 
   async function loadFiles(path = '') {
     if (!state.user) return;
     state.filesPath = path;
-    $('crumbs').innerHTML = '<a href="#" data-path="">корень</a>' + (path ? ' / ' + path.split('/').map((p,i,arr) => `<a href="#" data-path="${escapeHtml(arr.slice(0,i+1).join('/'))}">${escapeHtml(p)}</a>`).join('/') : '');
+    const segments = path.split('/').filter(Boolean);
+    $('crumbs').innerHTML = `<a href="#" data-path="">${icon('folder')}корень</a>` + segments.map((part, i) =>
+      ` / <a href="#" data-path="${escapeHtml(segments.slice(0, i + 1).join('/'))}">${escapeHtml(part)}</a>`
+    ).join('');
     $('crumbs').querySelectorAll('a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); loadFiles(a.dataset.path); }));
     try {
-      const data = await api('/api/files?path=' + encodeURIComponent(path));
-      $('file-list').innerHTML = data.items.length ? data.items.map(f => `
+      const { items } = await api('/api/files?path=' + encodeURIComponent(path));
+      $('file-list').innerHTML = items.length ? items.map(f => `
         <div class="file-row">
-          <div class="file-name">${f.is_dir ? `<button data-dir="${escapeHtml(f.path)}">📁 ${escapeHtml(f.name)}</button>` : `♪ ${escapeHtml(f.name)}`}</div>
+          <div class="file-name">${f.is_dir
+            ? `<button type="button" data-dir="${escapeHtml(f.path)}" title="Открыть папку">${icon('folder')}${escapeHtml(f.name)}</button>`
+            : `<span title="${escapeHtml(f.name)}">${icon('music')}${escapeHtml(f.name)}</span>`}</div>
           <div class="file-size">${f.is_dir ? 'папка' : fmtSize(f.size)}</div>
-          <div class="file-action">${f.is_dir ? '' : `<a href="/api/files/download?path=${encodeURIComponent(f.path)}">↓</a>`}</div>
+          <div class="file-action">${f.is_dir ? '' : `<a href="/api/files/download?path=${encodeURIComponent(f.path)}" title="Скачать" aria-label="Скачать">${icon('download')}</a>`}</div>
         </div>`).join('') : '<div class="empty">Папка пуста</div>';
       $('file-list').querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => loadFiles(b.dataset.dir)));
     } catch (err) { notify(err.message, true); }
   }
 
+  function openUsers() {
+    $('users-modal').hidden = false;
+    $('new-username').focus();
+    loadUsers();
+  }
+
+  function closeUsers() {
+    $('users-modal').hidden = true;
+    $('create-user-form').reset();
+  }
+
+  async function loadUsers() {
+    try {
+      const { items } = await api('/api/admin/users');
+      $('user-list').innerHTML = items.map(u => `
+        <div class="user-row">
+          <span>${icon(u.is_admin ? 'shield' : 'users')}${escapeHtml(u.username)}</span>
+          <span class="badge">${u.is_admin ? 'администратор' : 'пользователь'}</span>
+        </div>`).join('') || '<div class="empty">Нет пользователей</div>';
+    } catch (err) { notify(err.message, true); }
+  }
+
+  async function createUser(e) {
+    e.preventDefault();
+    const payload = {
+      username: $('new-username').value.trim(),
+      password: $('new-password').value,
+      is_admin: $('new-is-admin').checked,
+    };
+    try {
+      await api('/api/admin/users', { method: 'POST', body: JSON.stringify(payload) });
+      $('create-user-form').reset();
+      $('new-username').focus();
+      await loadUsers();
+      notify(`Пользователь ${payload.username} создан`);
+    } catch (err) { notify(err.message, true); }
+  }
+
   function bind() {
     applyTheme();
-    $('theme-toggle').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('ymd_theme', state.theme); applyTheme(); });
-    $('auth-form').addEventListener('submit', authSubmit);
-    $('auth-switch').addEventListener('click', async () => {
-      const cfg = await api('/api/auth/config');
-      if (cfg.users_count > 0 && !cfg.registration_enabled) return notify('Регистрация отключена', true);
-      state.mode = state.mode === 'login' ? 'register' : 'login';
-      $('auth-title').textContent = state.mode === 'register' ? 'Создание аккаунта' : 'Вход';
-      $('auth-submit').textContent = state.mode === 'register' ? 'Создать' : 'Войти';
-      $('auth-switch').textContent = state.mode === 'register' ? 'Войти' : 'Регистрация';
+    $('theme-toggle').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('ymd_theme', state.theme);
+      applyTheme();
     });
+    $('auth-form').addEventListener('submit', authSubmit);
     $('logout-btn').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); location.reload(); });
+    $('users-btn').addEventListener('click', openUsers);
+    document.querySelectorAll('[data-close-modal]').forEach(el => el.addEventListener('click', closeUsers));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('users-modal').hidden) closeUsers(); });
+    $('create-user-form').addEventListener('submit', createUser);
     $('token-save').addEventListener('click', saveToken);
     $('token-delete').addEventListener('click', deleteToken);
-    $('token-show').addEventListener('click', () => { const i = $('token-input'); i.type = i.type === 'password' ? 'text' : 'password'; });
+    $('token-show').addEventListener('click', toggleTokenVisibility);
     $('download-form').addEventListener('submit', submitDownload);
     ['quality','lyrics_format','cover_resolution','mp3_bitrate','subdir','delay','timeout','tries','retry_delay','compatibility_level','skip_existing','embed_cover','only_music','stick_to_artist','unsafe_path','flat_folder','convert_mp3'].forEach(id => $(id).addEventListener('change', saveSettings));
-    $('urls-file').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; const t = await f.text(); $('urls_text').value = ($('urls_text').value ? $('urls_text').value + '\n' : '') + t.trim(); e.target.value = ''; });
+    $('urls-file').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      $('urls_text').value = ($('urls_text').value ? $('urls_text').value + '\n' : '') + text.trim();
+      e.target.value = '';
+    });
     $('jobs-refresh').addEventListener('click', () => { refreshJobs(); refreshDetail(); });
-    $('jobs-clear').addEventListener('click', async () => { if (!confirm('Очистить завершённые, отменённые и ошибочные задачи?')) return; await api('/api/jobs/clear', { method: 'DELETE', body: JSON.stringify({}) }); state.selected = null; refreshJobs(); $('detail-logs').textContent = ''; });
-    $('job-cancel').addEventListener('click', async () => { if (state.selected) { await api(`/api/jobs/${state.selected}/cancel`, { method: 'POST' }); refreshJobs(); refreshDetail(); } });
+    $('jobs-clear').addEventListener('click', async () => {
+      if (!confirm('Очистить завершённые, отменённые и ошибочные задачи?')) return;
+      await api('/api/jobs/clear', { method: 'DELETE', body: JSON.stringify({}) });
+      state.selected = null;
+      refreshJobs();
+      $('detail-logs').textContent = '';
+    });
+    $('job-cancel').addEventListener('click', async () => {
+      if (!state.selected) return;
+      await api(`/api/jobs/${state.selected}/cancel`, { method: 'POST' });
+      refreshJobs();
+      refreshDetail();
+    });
     $('files-refresh').addEventListener('click', () => loadFiles(state.filesPath));
     $('files-up').addEventListener('click', () => loadFiles(state.filesPath.split('/').filter(Boolean).slice(0, -1).join('/')));
     setInterval(() => { if (state.user) { refreshJobs(); refreshDetail(); } }, 2500);

@@ -14,7 +14,6 @@ def app_client(tmp_path_factory: pytest.TempPathFactory) -> Iterator[object]:
     os.environ["SECRET_KEY"] = "test-secret-key"
     os.environ["ADMIN_USERNAME"] = "admin"
     os.environ["ADMIN_PASSWORD"] = "admin"
-    os.environ["ALLOW_REGISTRATION"] = "true"
 
     from fastapi.testclient import TestClient
 

@@ -5,11 +5,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, db, security
-from .api import routes_auth, routes_files, routes_jobs, routes_settings
+from .api import routes_admin, routes_auth, routes_files, routes_jobs, routes_settings
 from .config import settings
 from .services.downloader import manager
 
@@ -31,7 +31,11 @@ async def lifespan(app: FastAPI):
     if recovered:
         logger.warning("Помечено прерванных задач после перезапуска: %d", recovered)
     manager.start()
-    yield
+    try:
+        yield
+    finally:
+        manager.stop()
+        db.close_conn()
 
 
 app = FastAPI(
@@ -43,6 +47,7 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 app.include_router(routes_auth.router)
+app.include_router(routes_admin.router)
 app.include_router(routes_jobs.router)
 app.include_router(routes_files.router)
 app.include_router(routes_settings.router)
@@ -54,8 +59,8 @@ def index() -> FileResponse:
 
 
 @app.get("/favicon.ico", include_in_schema=False)
-def favicon() -> JSONResponse:
-    return JSONResponse({"detail": "Not Found"}, status_code=404)
+def favicon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
 
 
 @app.get("/api/health", tags=["system"])

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from .. import db
 from ..config import settings
 from ..schemas import DEFAULT_PATH_PATTERN, SettingsPayload, normalize_path_pattern
+from ..types import UserRow
 from .deps import current_user
 
 router = APIRouter(prefix="/api", tags=["settings"])
@@ -31,16 +32,16 @@ def defaults() -> dict[str, Any]:
 
 
 @router.get("/settings")
-def get_settings(user: Any = Depends(current_user)) -> dict[str, Any]:
-    values = db.load_user_settings(int(user["id"]))
+def get_settings(user: UserRow = Depends(current_user)) -> dict[str, Any]:
+    values = db.load_user_settings(user["id"])
     values["path_pattern"] = normalize_path_pattern(str(values.get("path_pattern") or ""))
     return {"values": values}
 
 
 @router.put("/settings")
-def put_settings(payload: SettingsPayload, user: Any = Depends(current_user)) -> dict[str, bool]:
+def put_settings(payload: SettingsPayload, user: UserRow = Depends(current_user)) -> dict[str, bool]:
     values = dict(payload.values)
     if "path_pattern" in values:
         values["path_pattern"] = normalize_path_pattern(str(values.get("path_pattern") or ""))
-    db.save_user_settings(int(user["id"]), values)
+    db.save_user_settings(user["id"], values)
     return {"ok": True}

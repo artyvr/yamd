@@ -7,15 +7,21 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from .config import settings
+from .types import UserRow
 
 _local = threading.local()
 
 
 def _connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(settings.db_path, timeout=30, check_same_thread=False)
+    conn = sqlite3.connect(
+        settings.db_path,
+        timeout=30,
+        check_same_thread=False,
+        isolation_level=None,
+    )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
@@ -34,13 +40,21 @@ def get_conn() -> sqlite3.Connection:
 @contextmanager
 def transaction() -> Iterator[sqlite3.Connection]:
     conn = get_conn()
+    conn.execute("BEGIN IMMEDIATE")
     try:
-        conn.execute("BEGIN")
         yield conn
-        conn.commit()
     except Exception:
         conn.rollback()
         raise
+    else:
+        conn.commit()
+
+
+def close_conn() -> None:
+    conn = getattr(_local, "conn", None)
+    if conn is not None:
+        conn.close()
+        del _local.conn
 
 
 SCHEMA = """
@@ -93,15 +107,22 @@ def init_db() -> None:
     conn.commit()
 
 
-def get_user_by_username(username: str) -> sqlite3.Row | None:
-    return get_conn().execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+def get_user_by_username(username: str) -> UserRow | None:
+    row = get_conn().execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+    return cast("UserRow | None", row)
 
 
-def get_user_by_id(user_id: int) -> sqlite3.Row | None:
-    return get_conn().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+def get_user_by_id(user_id: int) -> UserRow | None:
+    row = get_conn().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return cast("UserRow | None", row)
 
 
-def create_user(username: str, password_hash: str, is_admin: bool = False) -> sqlite3.Row:
+def list_users() -> list[UserRow]:
+    rows = get_conn().execute("SELECT * FROM users ORDER BY id").fetchall()
+    return [cast("UserRow", row) for row in rows]
+
+
+def create_user(username: str, password_hash: str, is_admin: bool = False) -> UserRow:
     with transaction() as conn:
         cur = conn.execute(
             "INSERT INTO users(username, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)",
@@ -109,7 +130,8 @@ def create_user(username: str, password_hash: str, is_admin: bool = False) -> sq
         )
         user_id = cur.lastrowid
     row = get_user_by_id(int(user_id))
-    assert row is not None
+    if row is None:
+        raise RuntimeError("Не удалось создать пользователя")
     return row
 
 
@@ -172,10 +194,21 @@ def insert_job(job: dict[str, Any]) -> None:
         )
 
 
+JOB_UPDATE_COLUMNS = frozenset(
+    {
+        "status", "total", "done", "skipped", "failed", "current",
+        "error", "logs_json", "started_at", "finished_at",
+    }
+)
+
+
 def update_job(job_id: str, values: dict[str, Any]) -> None:
     if not values:
         return
-    columns = ", ".join(f"{k}=?" for k in values)
+    unknown = set(values) - JOB_UPDATE_COLUMNS
+    if unknown:
+        raise ValueError(f"Неизвестные поля задачи: {', '.join(sorted(unknown))}")
+    columns = ", ".join(f"{column}=?" for column in values)
     with transaction() as conn:
         conn.execute(f"UPDATE jobs SET {columns} WHERE id = ?", (*values.values(), job_id))
 
@@ -268,7 +301,7 @@ def get_user_dir(user_id: int, username: str) -> Path:
 
 
 def resolve_user_path(user_id: int, username: str, relative: str) -> Path:
-    base = get_user_dir(user_id, username)
+    base = get_user_dir(user_id, username).resolve()
     relative = relative.strip().strip("/\\").lstrip("\ufeff")
     if not relative:
         return base
