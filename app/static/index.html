@@ -96,7 +96,7 @@
             <label class="field"><span>Одиночная ссылка</span><input id="url" type="url" placeholder="https://music.yandex.ru/album/.../track/..." /></label>
             <label class="field"><span>Папка внутри вашего хранилища</span><input id="subdir" placeholder="например: albums" /></label>
 
-            <label class="field"><span>Качество</span>
+            <div class="field"><span>Качество</span>
               <div class="select" id="quality" data-select data-value="0" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="Качество" tabindex="0">
                 <span class="select-trigger"><span class="select-value">AAC 64</span><svg class="icon chevron"><use href="#i-chevron" /></svg></span>
                 <div class="select-menu" role="listbox" hidden>
@@ -105,9 +105,9 @@
                   <button type="button" class="select-option" role="option" data-value="2" aria-selected="false">FLAC</button>
                 </div>
               </div>
-            </label>
+            </div>
 
-            <label class="field"><span>Тексты</span>
+            <div class="field"><span>Тексты</span>
               <div class="select" id="lyrics_format" data-select data-value="none" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="Тексты" tabindex="0">
                 <span class="select-trigger"><span class="select-value">Нет</span><svg class="icon chevron"><use href="#i-chevron" /></svg></span>
                 <div class="select-menu" role="listbox" hidden>
@@ -116,9 +116,9 @@
                   <button type="button" class="select-option" role="option" data-value="lrc" aria-selected="false">LRC</button>
                 </div>
               </div>
-            </label>
+            </div>
 
-            <label class="field"><span>Обложка</span>
+            <div class="field"><span>Обложка</span>
               <div class="select" id="cover_resolution" data-select data-value="400" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="Обложка" tabindex="0">
                 <span class="select-trigger"><span class="select-value">400 px</span><svg class="icon chevron"><use href="#i-chevron" /></svg></span>
                 <div class="select-menu" role="listbox" hidden>
@@ -128,9 +128,9 @@
                   <button type="button" class="select-option" role="option" data-value="original" aria-selected="false">Оригинал</button>
                 </div>
               </div>
-            </label>
+            </div>
 
-            <label class="field"><span>Битрейт MP3</span>
+            <div class="field"><span>Битрейт MP3</span>
               <div class="select" id="mp3_bitrate" data-select data-value="320" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="Битрейт MP3" tabindex="0">
                 <span class="select-trigger"><span class="select-value">320 kbps</span><svg class="icon chevron"><use href="#i-chevron" /></svg></span>
                 <div class="select-menu" role="listbox" hidden>
@@ -139,7 +139,7 @@
                   <button type="button" class="select-option" role="option" data-value="192" aria-selected="false">192 kbps</button>
                 </div>
               </div>
-            </label>
+            </div>
           </div>
 
           <div class="batch-box">
@@ -159,7 +159,7 @@
               <label class="field"><span>Таймаут, сек</span><input id="timeout" type="number" min="1" max="120" value="20" /></label>
               <label class="field"><span>Повторы</span><input id="tries" type="number" min="0" max="100" value="20" /></label>
               <label class="field"><span>Пауза повтора, сек</span><input id="retry_delay" type="number" min="0" max="120" value="5" /></label>
-              <label class="field"><span>Совместимость тегов</span>
+              <div class="field"><span>Совместимость тегов</span>
                 <div class="select" id="compatibility_level" data-select data-value="1" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="Совместимость тегов" tabindex="0">
                   <span class="select-trigger"><span class="select-value">1</span><svg class="icon chevron"><use href="#i-chevron" /></svg></span>
                   <div class="select-menu" role="listbox" hidden>
@@ -167,7 +167,7 @@
                     <button type="button" class="select-option" role="option" data-value="0" aria-selected="false">0</button>
                   </div>
                 </div>
-              </label>
+              </div>
             </div>
             <p class="muted-note">Имя файла: <code>Исполнитель - Название трека (Альбом).mp3</code>. Метаданные сохраняются в тегах.</p>
             <div class="checks">

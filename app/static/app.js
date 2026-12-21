@@ -140,6 +140,8 @@
       root.addEventListener('click', e => {
         const option = e.target.closest('.select-option');
         if (option) return chooseSelect(root, option.dataset.value);
+        // preventDefault blocks synthetic label clicks on nested option buttons
+        e.preventDefault();
         toggleSelect(root);
       });
       root.addEventListener('keydown', e => handleSelectKey(root, e));

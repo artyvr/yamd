@@ -357,6 +357,9 @@ def test_ui_uses_unified_theme_components() -> None:
 
     assert "<select" not in html
     assert not re.search(r"\btitle=", html + js)
+    # A <label> containing <button> forwards clicks to its first button,
+    # which instantly closes a custom dropdown.
+    assert not any("data-select" in label for label in re.findall(r"<label\b.*?</label>", html, re.S))
     assert "data-tip=" in html
     for component in (".select-menu", ".select-option", ".tooltip", ".modal-card", ".check input[type=\"checkbox\"]"):
         assert component in css
