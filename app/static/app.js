@@ -70,6 +70,7 @@
   }
 
   function toggleSelect(root, force) {
+    if (root.disabled) return;
     const open = force ?? root.querySelector('.select-menu').hidden;
     closeSelects(root);
     const menu = root.querySelector('.select-menu');
@@ -80,6 +81,7 @@
   }
 
   function chooseSelect(root, value, notifyChange = true) {
+    if (root.disabled) return;
     const options = [...root.querySelectorAll('.select-option')];
     const option = options.find(o => o.dataset.value === String(value));
     if (!option) return;
@@ -138,6 +140,7 @@
   function setupSelects() {
     document.querySelectorAll('[data-select]').forEach(root => {
       root.addEventListener('click', e => {
+        if (root.disabled) return e.preventDefault();
         const option = e.target.closest('.select-option');
         if (option) return chooseSelect(root, option.dataset.value);
         // preventDefault blocks synthetic label clicks on nested option buttons
@@ -212,6 +215,24 @@
     $('token-delete').hidden = !user.yandex_token_set;
   }
 
+  function syncConvertMp3() {
+    const enabled = $('convert_mp3').checked;
+    const select = $('mp3_bitrate');
+    select.disabled = !enabled;
+    select.setAttribute('aria-disabled', String(!enabled));
+    select.tabIndex = enabled ? 0 : -1;
+    select.classList.toggle('is-disabled', !enabled);
+    if (!enabled) closeSelects();
+    const tip = enabled ? 'Битрейт MP3' : 'Без конвертации файл сохраняется в исходном формате';
+    select.dataset.tip = tip;
+    select.setAttribute('aria-label', tip);
+    $('bitrate-hint').hidden = enabled;
+    $('filename-format').textContent = enabled
+      ? 'Исполнитель - Название трека (Альбом).mp3'
+      : 'Исполнитель - Название трека (Альбом).<исходное расширение>';
+    if (!$('tooltip').hidden && tipTarget === select) showTip(select);
+  }
+
   function finishBoot() {
     document.body.classList.remove('app-booting');
   }
@@ -271,6 +292,7 @@
         if (typeof value === 'boolean') el.checked = value;
         else setVal(key, value);
       });
+      syncConvertMp3();
     } catch { /* ignore */ }
   }
 
@@ -446,6 +468,7 @@
   function bind() {
     applyTheme();
     setupSelects();
+    syncConvertMp3();
     hideTip();
 
     document.addEventListener('pointerover', e => {
@@ -486,7 +509,8 @@
     $('token-delete').addEventListener('click', deleteToken);
     $('token-show').addEventListener('click', toggleTokenVisibility);
     $('download-form').addEventListener('submit', submitDownload);
-    ['quality','lyrics_format','cover_resolution','mp3_bitrate','subdir','delay','timeout','tries','retry_delay','compatibility_level','skip_existing','embed_cover','only_music','stick_to_artist','unsafe_path','flat_folder','convert_mp3'].forEach(id => $(id).addEventListener('change', saveSettings));
+    ['quality','lyrics_format','cover_resolution','mp3_bitrate','subdir','delay','timeout','tries','retry_delay','compatibility_level','skip_existing','embed_cover','only_music','stick_to_artist','unsafe_path','flat_folder'].forEach(id => $(id).addEventListener('change', saveSettings));
+    $('convert_mp3').addEventListener('change', () => { syncConvertMp3(); saveSettings(); });
     $('urls-file').addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;

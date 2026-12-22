@@ -355,6 +355,11 @@ def test_ui_uses_unified_theme_components() -> None:
     for component in (".select-menu", ".select-option", ".tooltip", ".modal-card", ".check input[type=\"checkbox\"]"):
         assert component in css
     assert "askConfirm" in js
+    # Unchecking MP3 conversion disables the bitrate dropdown and explains the original format
+    assert 'id="bitrate-hint"' in html
+    assert "syncConvertMp3()" in js
+    assert "select.disabled = !enabled" in js
+    assert ".select.is-disabled" in css
 
     ids = set(re.findall(r'id="([^"]+)"', html))
     js_ids = set(re.findall(r"\$\('([^']+)'\)", js))

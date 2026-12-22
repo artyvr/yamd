@@ -123,6 +123,10 @@ textarea { resize: vertical; min-height: 64px; font-family: var(--mono); }
 .select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select .chevron { color: var(--muted); transition: transform .18s; }
 .select.is-open .chevron { transform: rotate(180deg); color: var(--accent); }
+.select.is-disabled { opacity: .5; cursor: not-allowed; }
+.select.is-disabled .select-trigger { cursor: not-allowed; }
+.select.is-disabled .select-trigger:hover { border-color: var(--border); }
+.field-hint { color: var(--muted); font-size: 11px; }
 .select-menu {
   position: absolute; top: calc(100% + 5px); left: 0; right: 0; z-index: 30;
   padding: 5px; border: 1px solid var(--border); border-radius: 10px;
