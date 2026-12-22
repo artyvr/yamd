@@ -356,7 +356,8 @@ def test_ui_uses_unified_theme_components() -> None:
         assert component in css
     assert "askConfirm" in js
     # Unchecking MP3 conversion disables the bitrate dropdown and explains the original format
-    assert 'id="bitrate-hint"' in html
+    assert 'id="bitrate-label"' in html
+    assert "Без конвертации — исходный формат" in js
     assert "syncConvertMp3()" in js
     assert "select.disabled = !enabled" in js
     assert ".select.is-disabled" in css

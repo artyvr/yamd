@@ -226,7 +226,7 @@
     const tip = enabled ? 'Битрейт MP3' : 'Без конвертации файл сохраняется в исходном формате';
     select.dataset.tip = tip;
     select.setAttribute('aria-label', tip);
-    $('bitrate-hint').hidden = enabled;
+    $('bitrate-label').textContent = enabled ? 'Битрейт MP3' : 'Без конвертации — исходный формат';
     $('filename-format').textContent = enabled
       ? 'Исполнитель - Название трека (Альбом).mp3'
       : 'Исполнитель - Название трека (Альбом).<исходное расширение>';
