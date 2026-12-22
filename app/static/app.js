@@ -407,24 +407,89 @@
 
   async function loadFiles(path = '') {
     if (!state.user) return;
-    state.filesPath = path;
+    const previousPath = state.filesPath;
     const segments = path.split('/').filter(Boolean);
-    $('crumbs').innerHTML = `<a href="#" data-path="">${icon('folder')}корень</a>` + segments.map((part, i) =>
-      ` / <a href="#" data-path="${escapeHtml(segments.slice(0, i + 1).join('/'))}">${escapeHtml(part)}</a>`
-    ).join('');
-    $('crumbs').querySelectorAll('a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); loadFiles(a.dataset.path); }));
+    state.filesPath = segments.join('/');
+    const renderCrumbs = current => {
+      const parts = current.split('/').filter(Boolean);
+      $('crumbs').innerHTML = `<a href="#" data-path="">${icon('folder')}корень</a>` + parts.map((part, i) =>
+        ` / <a href="#" data-path="${escapeHtml(parts.slice(0, i + 1).join('/'))}">${escapeHtml(part)}</a>`
+      ).join('');
+      $('crumbs').querySelectorAll('a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); loadFiles(a.dataset.path); }));
+    };
+    renderCrumbs(state.filesPath);
+    $('file-list').innerHTML = '<div class="empty">Загрузка…</div>';
     try {
-      const { items } = await api('/api/files?path=' + encodeURIComponent(path));
-      $('file-list').innerHTML = items.length ? items.map(f => `
-        <div class="file-row">
+      const data = await api('/api/files?path=' + encodeURIComponent(state.filesPath));
+      if (data.missing) {
+        notify('Папка больше не существует', true);
+        const parent = segments.slice(0, -1).join('/');
+        state.filesPath = parent;
+        return loadFiles(parent);
+      }
+      state.filesPath = typeof data.path === 'string' ? data.path : state.filesPath;
+      renderCrumbs(state.filesPath);
+      const items = Array.isArray(data.items) ? data.items : [];
+      $('file-list').innerHTML = items.length ? items.map(f => {
+        const safePath = escapeHtml(f.path || '');
+        const safeName = escapeHtml(f.name || '');
+        const downloadHref = '/api/files/download?path=' + encodeURIComponent(f.path || '');
+        return `
+        <div class="file-row" data-path="${safePath}">
           <div class="file-name">${f.is_dir
-            ? `<button type="button" data-dir="${escapeHtml(f.path)}" data-tip="Открыть папку">${icon('folder')}${escapeHtml(f.name)}</button>`
-            : `<span data-tip="${escapeHtml(f.name)}">${icon('music')}${escapeHtml(f.name)}</span>`}</div>
+            ? `<button type="button" data-dir="${safePath}" data-tip="Открыть папку">${icon('folder')}${safeName}</button>`
+            : `<span data-tip="${safeName}">${icon('music')}${safeName}</span>`}</div>
           <div class="file-size">${f.is_dir ? 'папка' : fmtSize(f.size)}</div>
-          <div class="file-action">${f.is_dir ? '' : `<a href="/api/files/download?path=${encodeURIComponent(f.path)}" data-tip="Скачать" aria-label="Скачать">${icon('download')}</a>`}</div>
-        </div>`).join('') : '<div class="empty">Папка пуста</div>';
+          <div class="file-action">${f.is_dir
+            ? ''
+            : `<a href="${downloadHref}" data-download="${safePath}" data-name="${safeName}" download="${safeName}" data-tip="Скачать" aria-label="Скачать ${safeName}">${icon('download')}</a>`}</div>
+        </div>`;
+      }).join('') : '<div class="empty">Папка пуста</div>';
       $('file-list').querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => loadFiles(b.dataset.dir)));
-    } catch (err) { notify(err.message, true); }
+      $('file-list').querySelectorAll('[data-download]').forEach(link => link.addEventListener('click', onDownloadClick));
+    } catch (err) {
+      state.filesPath = previousPath;
+      renderCrumbs(previousPath);
+      notify(err.message, true);
+    }
+  }
+
+  async function onDownloadClick(e) {
+    e.preventDefault();
+    const link = e.currentTarget;
+    if (link.dataset.busy) return;
+    const href = link.getAttribute('href');
+    const name = link.dataset.name || 'file';
+    link.dataset.busy = '1';
+    link.setAttribute('aria-busy', 'true');
+    try {
+      const res = await fetch(href, { method: 'HEAD', credentials: 'same-origin' });
+      if (!res.ok) {
+        let message = 'Файл не найден или был удалён';
+        try {
+          const err = await api(href);
+          if (err?.detail) message = err.detail;
+        } catch (apiErr) {
+          if (apiErr instanceof Error && apiErr.message) message = apiErr.message;
+        }
+        notify(message, true);
+        await loadFiles(state.filesPath);
+        return;
+      }
+      const temp = document.createElement('a');
+      temp.href = href;
+      temp.download = name;
+      temp.rel = 'noopener';
+      document.body.append(temp);
+      temp.click();
+      temp.remove();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Не удалось скачать файл', true);
+      await loadFiles(state.filesPath);
+    } finally {
+      delete link.dataset.busy;
+      link.removeAttribute('aria-busy');
+    }
   }
 
   function openUsers() {

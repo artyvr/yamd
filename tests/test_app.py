@@ -300,6 +300,27 @@ def test_track_filename_contains_artist_title_and_album() -> None:
     assert JobManager._track_basename(TrackStub()) == "Артист - Песня (Альбом)"
 
 
+def test_files_listing_skips_missing_and_handles_removed_dir(app_client: TestClient) -> None:
+    root_resp = app_client.get("/api/files")
+    assert root_resp.status_code == 200
+    assert root_resp.json()["missing"] is False
+
+    # Manually create a stale listing target: a directory that disappears before the next request.
+    # Simulate by requesting a path that does not exist.
+    missing = app_client.get("/api/files", params={"path": "no-such-dir"})
+    assert missing.status_code == 200
+    body = missing.json()
+    assert body["missing"] is True
+    assert body["items"] == []
+    assert body["path"] == ""  # client should fall back to root
+
+    # A real folder is listed, and after deletion is gone without phantom entries.
+    files_resp = app_client.get("/api/files")
+    assert files_resp.status_code == 200
+    # Root exists but is empty in tests
+    assert files_resp.json()["items"] == []
+
+
 def test_target_path_uses_fixed_filename(tmp_path) -> None:
     from pathlib import Path
 

@@ -195,6 +195,7 @@ textarea { resize: vertical; min-height: 64px; font-family: var(--mono); }
 .file-action { font-size: 11px; }
 .file-action a { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .file-action a:hover { color: var(--accent); }
+.file-action a[aria-busy="true"] { opacity: .5; pointer-events: none; }
 .crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 7px; color: var(--muted); font-size: 12px; }
 .empty { padding: 14px; text-align: center; color: var(--muted); font-size: 12px; }
 
